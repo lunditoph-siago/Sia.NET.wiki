@@ -31,6 +31,8 @@ For the example above, the baked type is equivalent to:
 HList<Position, HList<Rotation, HList<Scale, EmptyHList>>>
 ```
 
+The generator never builds this nested shape recursively: `GenerateHListType`/`GenerateHListValue` write one `HList<Ti, ` (or `new(memberi, `) prefix per component in a flat loop, terminate with `EmptyHList`/`EmptyHList.Default`, and close the entire nest at once with `new string('>', n)` / `new string(')', n)` — the emitted text mirrors the cons-list recursion with no recursive emission code and no intermediate syntax tree.
+
 Application code can add the generated bundle through the entity bundle extensions:
 
 ```csharp

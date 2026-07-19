@@ -28,8 +28,6 @@ public sealed class Example
 }
 ```
 
-The `2490804` source more often places a file-scoped `namespace` before `using` directives. Do not reproduce that pattern in new code; four existing files already use the conventional outside-namespace placement, and the strict standard selects one order.
-
 ## 2. Braces and Line Breaking
 
 - Types, methods, constructors, and local functions use an opening brace on the next line.
@@ -118,7 +116,7 @@ new Health.View(entity, world).Value = 90;
 world.Execute(entity, new Damage(10));
 ```
 
-Use `entity.Execute(...)` or `new Health.View(entity)` only inside a visible `Context<World>.With(...)` scope or another entry point that establishes `Context<World>.Current`. Ambient context is thread-static and does not flow automatically to tasks or runner workers.
+Use `entity.Execute(...)` or `new Health.View(entity)` only inside a visible `Context<World>.With(...)` scope or another entry point that establishes `Context<World>.Current` (see §8 for the thread-static caveat).
 
 Direct component writes are allowed for deliberately silent/internal mutation:
 
@@ -213,15 +211,7 @@ var matcher = Matchers.Of<Position, Velocity>()
 
 Keep a canonical type order because `TypeUnion` equality is not reliably order-independent at this commit.
 
-Avoid the snapshot's incorrect algebraic folds:
-
-```csharp
-// Do not use Not(Matchers.Of<A, B>()): it currently means "has neither."
-var missingEither = Matchers.Exclude<A>().Or(Matchers.Exclude<B>());
-
-// Do not use Matchers.Any.With(...): it currently drops the requirement.
-var requiresBoth = Matchers.Of<A, B>();
-```
+Avoid the snapshot's incorrect algebraic folds — `Not` over a multi-type `Of`/`Exclude` leaf and `Matchers.Any.With(...)` both mis-fold. Express those predicates with explicit `And`/`Or` leaves; the defect list lives in [`Sia/Entities.md`](Sia/Entities.md).
 
 ### Static lambdas and explicit state
 
@@ -282,7 +272,7 @@ Do not use this exact list from parallel iteration without synchronization or pe
 ## 9. Error Handling, Disposal, and Re-entrancy
 
 - Validate public arguments at the boundary, including capacity, index, count, and required type membership.
-- Use a module-specific exception only when a real hierarchy exists. At `2490804`, the system exception classes all derive directly from `System.Exception`; `SystemException` is not their base.
+- Use a module-specific exception only when a real hierarchy exists (see the §15 deviation table for the current sibling-exception state).
 - Use `Try...` for expected absence and exceptions for invariant violations.
 - Do not catch all exceptions merely to turn unsafe memory access into optional access in new APIs; test the precondition first.
 - Disposal must be idempotent, release owned resources, unsubscribe handlers, and leave the object observably unusable or harmless.
@@ -325,13 +315,12 @@ finally {
 - `[SiaTemplate]` should be non-empty and mutable (`Immutable = false`) at this snapshot.
 - Avoid indexers, duplicate hidden/inherited names, invalid component-name strings, and nesting deeper than one containing type until diagnostics/tests exist.
 - Do not rely on `InjectContext = true`; establish `Context<Entity>` explicitly.
-- Generated files may use block namespaces and fully qualified names. Hand-written code still follows this guide.
 - Never edit emitted `.g.cs` output. Change the annotated source or generator and add a generator fixture.
 
 ## 12. Events and Persistence Boundaries
 
 - Treat `Cancel`, `Pause`, `Resume`, and `Revert` as vocabulary. Write and test the listener/system that gives each control event semantics.
-- The built-in `HOEvents.Revert<T>` is not sendable at this snapshot because its implemented interface does not derive from `IEvent`; use an explicit application event implementing both interfaces.
+- The built-in `HOEvents.Revert<T>` is not sendable at this snapshot; see [`Sia/Events.md`](Sia/Events.md) for the cause and the two-interface workaround.
 - Commands and world structural mutations are not transactions. Validate first; if dispatch fails after mutation, reconcile or fail the containing operation explicitly.
 - Use `EventQueue` for multi-producer hand-off to one consumer. Keep `EventChannel`, histories, dispatch, and reactors externally serialized.
 - Serialize only while the world is quiescent. Load into a fresh world with no reactors/listeners, validate full input consumption and graph invariants, then publish the world.

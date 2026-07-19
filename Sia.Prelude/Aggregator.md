@@ -53,6 +53,8 @@ When a member leaves:
 
 Aggregation entity handles can therefore become stale after any removal. Re-resolve with `TryGet` instead of caching them.
 
+Aggregation-entity release repairs key collisions with the same remove-then-restore idiom as `Mapper.RemoveMap`: `OnAggregationReleased` unconditionally removes the key, then re-adds the removed value if it was not the entity being released — one dictionary operation in the common case, self-healing when a stale handle is released after another entity took over the key.
+
 ## Creation Re-entrancy Limitation
 
 `AddToAggregation` holds a dictionary value reference from `CollectionsMarshal.GetValueRefOrAddDefault` while `CreateAggregationEntity()` synchronously creates an entity. Creation callbacks can mutate the same dictionary and invalidate that reference.

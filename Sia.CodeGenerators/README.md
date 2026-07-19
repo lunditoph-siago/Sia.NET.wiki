@@ -32,6 +32,8 @@ The core `Sia` project defines those contracts but does not reference the genera
 
 Each generator uses `ForAttributeWithMetadataName`, projects syntax/symbol data into immutable records, and registers source output. The generated attribute declarations are added during post-initialization, so consumers do not define the attributes themselves.
 
+Emission in `Common.cs` uses an RAII-style scope pattern worth preserving: `GenerateInNamespace`, `GenerateInPartialTypes`, and each generator's `GenerateIn*Type` helper write the opening declaration plus `{`, increment the `IndentedTextWriter` indent, and return an `EnclosingDisposable` whose `Dispose` writes the matching `}` (once per nesting level — `GenerateInPartialTypes` counts the whole containing-type chain into a single disposable) and un-indents. Generator code therefore nests C# `using` blocks that structurally mirror the emitted code's nesting, making unbalanced braces unrepresentable; `SiaTemplateGenerator` asserts `source.Indent == 0` after the outermost scope closes. The global-namespace and zero-parent cases return a shared `EmptyDisposable.Instance` so callers never branch.
+
 ## Shared Generation Rules
 
 - Keep annotated types at namespace scope or one containing type deep at this commit.
