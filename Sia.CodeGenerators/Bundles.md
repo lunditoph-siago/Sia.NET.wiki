@@ -1,12 +1,17 @@
-# `[SiaBundle]` Bundles
+# `[SiaBundle]`
 
-Source: `SiaBundleGenerator.cs`, `SiaBundleGenerator.Attributes.cs`.
+## Source Files
 
-`[SiaBundle]` turns a fixed group of component values into an `IStaticBundle`. It is useful when the same component combination is created or added repeatedly.
+| Path | Scope |
+|---|---|
+| `Sia.CodeGenerators/SiaBundleGenerator.cs` | Bundle analysis and emission |
+| `Sia.CodeGenerators/SiaBundleGenerator.Attributes.cs` | `[SiaBundle]` declaration |
 
-## Declaration
+Generates an `IStaticBundle` from public instance fields and properties.
 
 ```csharp
+namespace Example;
+
 [SiaBundle]
 public partial record struct TransformBundle(
     Position Position,
@@ -14,48 +19,35 @@ public partial record struct TransformBundle(
     Scale Scale);
 ```
 
-The target must be a partial `struct` or `record struct`. The generator collects public instance fields and properties, including eligible inherited members, in the order returned by its member traversal.
+Generated members:
 
-## Generated Contract
+- `Baked`: nested `HList` containing selected members;
+- `ToHList<THandler>`;
+- `HandleHListType<THandler>`;
+- `StaticHandleHListType<THandler>`.
 
-The generated partial implements `IStaticBundle` and adds:
-
-- `Baked`, a nested `HList` value containing every selected member;
-- `ToHList<THandler>`, which supplies that value to a generic struct handler;
-- `HandleHListType<THandler>`, which supplies only the baked list type;
-- `StaticHandleHListType<THandler>`, the static form of type traversal.
-
-For the example above, the baked type is equivalent to:
+The example's HList type is:
 
 ```csharp
 HList<Position, HList<Rotation, HList<Scale, EmptyHList>>>
 ```
 
-The generator never builds this nested shape recursively: `GenerateHListType`/`GenerateHListValue` write one `HList<Ti, ` (or `new(memberi, `) prefix per component in a flat loop, terminate with `EmptyHList`/`EmptyHList.Default`, and close the entire nest at once with `new string('>', n)` / `new string(')', n)` — the emitted text mirrors the cons-list recursion with no recursive emission code and no intermediate syntax tree.
-
-Application code can add the generated bundle through the entity bundle extensions:
-
 ```csharp
-var transform = new TransformBundle(
+var entity = world.Create().AddBundle(new TransformBundle(
     new Position(),
     new Rotation(),
-    new Scale());
-
-var entity = world.Create().AddBundle(transform);
+    new Scale()));
 ```
 
-## Static Versus Dynamic Bundles
+## Constraints
 
-Use `[SiaBundle]` when the component combination is known at compile time and reused. Use `DynBundle` when the combination is selected from runtime data.
+- Target: partial `struct` or `record struct`.
+- Selected component types must be unique.
+- Avoid indexers, hidden members, inherited duplicate names, and nesting deeper
+  than one containing type.
+- Containing declarations reproduced by generated output must be `partial`.
+- Invalid shapes may surface as compiler errors instead of generator diagnostics.
+- Use `DynBundle` for runtime-selected shapes. Removing an absent type from
+  `DynBundle` currently returns an unusable bundle.
 
-`DynBundle` allocates a new wrapper for every successful mutation and has a snapshot defect when removing an absent type. A generated static bundle avoids runtime shape discovery and exposes its list type to generic code.
-
-## Preconditions and Unsupported Shapes
-
-- Every selected member must represent a unique component type. Duplicate component types can fail later during descriptor/archetype construction.
-- Avoid indexers; the generator treats members as ordinary readable values and does not emit a dedicated diagnostic.
-- Avoid hidden or inherited duplicate names.
-- Keep the bundle at namespace scope or one containing type deep.
-- Make every containing declaration compatible with the generated partial chain.
-
-The generator currently reports many invalid shapes as downstream compiler failures rather than targeted diagnostics. Add compile-time fixtures for duplicate, inherited, and nested bundle scenarios when extending it.
+See [Components](../Sia/Components.md).

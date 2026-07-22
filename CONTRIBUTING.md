@@ -1,19 +1,13 @@
 # Contributing to Sia.NET
 
-This guide defines the required style for new code, examples, and documentation based on commit `2490804`. The snapshot predates a repository-local `.editorconfig` and contains inconsistent namespace/using order, static-field names, braces, and helper suffixes. Those inconsistencies are recorded at the end; they are not competing styles to copy.
+## File Format
 
-The rules optimize for four properties: obvious ownership, explicit lifetime/context, allocation-aware functional composition, and mechanically reviewable formatting.
-
-## 1. Required File Format
-
-- UTF-8, LF line endings, final newline, no trailing whitespace.
-- Four spaces per C# indentation level; never tabs.
-- Put `using` directives before a file-scoped namespace.
-- Put `System` namespaces first, then third-party namespaces, then project namespaces, with a blank line between groups.
-- Prefer one public top-level type per file. Keep inseparable arity families or a contract plus tiny default implementations together.
-- Split large partial types by concern: `World.Host.cs`, `World.Query.cs`, `EntityQueryExtensions.Record.cs`.
-
-Canonical layout:
+- UTF-8, LF, final newline, no trailing whitespace.
+- Four-space C# indentation; no tabs.
+- `using` directives before a file-scoped namespace.
+- Group `System`, third-party, and project namespaces with blank lines.
+- Prefer one public top-level type per file.
+- Split large partial types by concern.
 
 ```csharp
 using System.Runtime.CompilerServices;
@@ -21,201 +15,83 @@ using System.Runtime.CompilerServices;
 using CommunityToolkit.HighPerformance;
 
 namespace Sia;
-
-public sealed class Example
-{
-    // Members.
-}
 ```
 
-## 2. Braces and Line Breaking
+## Braces and Line Breaks
 
-- Types, methods, constructors, and local functions use an opening brace on the next line.
-- Control-flow blocks use K&R braces: `if (...) {`, `for (...) {`, `lock (...) {`.
-- `else` stays on the closing-brace line.
-- `catch` and `finally` start on the next line.
-- Always use braces, including one-line control-flow bodies.
-- Block lambdas keep the opening brace on the same line as `=>`.
-- Expression-bodied members are allowed only when the complete expression fits clearly on one line.
-- Break long parameter lists one parameter group per line; align continuation indentation by one level, not by visual columns.
+- Types/methods/constructors/local functions: opening brace on next line.
+- Control flow: K&R opening brace.
+- `else` follows the closing brace.
+- `catch`/`finally` start on the next line.
+- Always use braces.
+- Block-lambda brace stays after `=>`.
+- Use expression bodies only for clear single-line expressions.
+- Indent wrapped parameters one level; do not align by columns.
 
-```csharp
-public void Execute(World world, IEntityQuery query)
-{
-    if (query.Count == 0) {
-        return;
-    } else {
-        Run(query);
-    }
-}
+## Naming
 
-public void Dispose()
-{
-    try {
-        Release();
-    }
-    catch (Exception exception) {
-        Log(exception);
-    }
-    finally {
-        _disposed = true;
-    }
-}
-```
+| Element | Form |
+|---|---|
+| Namespace/type/member | `PascalCase` |
+| Interface | `IPascalCase` |
+| Private/internal field | `_camelCase` |
+| Public static/constant | `PascalCase` |
+| Parameter/local | `camelCase` |
+| Generic role | `TComponent`, `TEvent`, `TRunner` |
+| Arity generic | `T1` … `TN` |
+| Delegate | `*Handler`, `*Filter`, `*Recorder` |
+| Exception | `*Exception` |
+| Utility | `*Utils` |
+| Generated setter | `SetXxx` |
 
-## 3. Naming
+## Language and Types
 
-| Element | Rule | Example |
-|---|---|---|
-| Namespace, type, public/internal member | `PascalCase` | `EntityDescriptor`, `GetOffset` |
-| Interface | `I` + `PascalCase` | `IEntityHost` |
-| Private/internal field, including static | `_camelCase` | `_eventCaches`, `_index` |
-| Public static/constant field | `PascalCase` | `Empty`, `Default` |
-| Parameter/local | `camelCase` | `entityMap`, `requiredCapacity` |
-| Generic role | descriptive `T...` | `TComponent`, `TEvent`, `TRunner` |
-| Arity-family generic | `T1` through `TN` | `TypeUnion<T1, T2>` |
-| Delegate | noun + `Handler`, `Filter`, or `Recorder` | `ComponentHandler` |
-| Exception | problem + `Exception` | `ComponentNotFoundException` |
-| Utility type | noun + `Utils` | `BufferUtils` |
-| Generated property command | `Set` + member name | `SetValue` |
-| Generated container command | operation + item name | `AddTag`, `RemoveTag` |
+- Runtime: C# 14/.NET 10. Generator: `netstandard2.0`.
+- Nullable reference types enabled.
+- Use `null!` only for proven callback initialization order.
+- Use `var` when the type is apparent; spell it when it communicates a contract.
+- Prefer collection expressions when the target type is clear.
+- Use record structs for immutable value-equality commands/events.
+- Apply `readonly` only when all state and behavior are logically immutable.
+- Seal classes not designed for inheritance.
+- Declare accessibility explicitly.
 
-Do not abbreviate an established domain term inconsistently. `Sid<TId>` is an existing public name; a new general identifier API should spell out its intended meaning in documentation.
-
-## 4. Language and Type Design
-
-- Target C# 14 and .NET 10 for runtime projects; keep the generator compatible with `netstandard2.0`.
-- Enable nullable reference types. Do not use `null!` to hide an unproven lifecycle; confine it to framework callbacks where initialization order is externally guaranteed and documented.
-- Use `var` for locals when the type is apparent or unimportant. Spell the type when it communicates a contract or prevents overload ambiguity.
-- Prefer collection expressions (`[]`, `[.. values]`) where the target type is clear.
-- Prefer primary constructors for small state carriers, but use a normal constructor when validation, ordering, or ownership needs explanation.
-- Use `record struct` for immutable command/event values with meaningful value equality.
-- Use `readonly struct`/`readonly record struct` only when every field and operation is logically immutable.
-- Seal concrete classes not designed for inheritance. Keep extension points (`SystemBase`, host bases) unsealed.
-- Require explicit accessibility on declarations.
-- Default interface implementations are acceptable for genuinely optional hooks, as in `IAddon`.
-
-## 5. Components, Commands, and Views
-
-### Component authoring
-
-Components are value types. The standard generated-property shape is:
+## Components and Commands
 
 ```csharp
 public partial record struct Health([Sia] float Value);
 ```
 
-Use `[Sia]` only when an observable setter command is part of the public behavior. Leave derived caches and reactor-owned bookkeeping unannotated.
+- Use `[Sia]` only for observable mutation.
+- Prefer explicit-world views/commands.
+- Direct component writes are allowed only when silent mutation is intended.
+- Hand-written commands should be `readonly record struct` values.
+- Use `ICommand<T>`/`IPureCommand<T>` when an existing component ref is enough.
+- Keep mutation in one command overload and delegate other overloads to it.
+- `World.Execute` sends the command once after mutation; it does not synthesize a
+  generated property command.
 
-### Observable mutation
+## Abstraction Selection
 
-Use an explicit world by default:
-
-```csharp
-new Health.View(entity, world).Value = 90;
-world.Execute(entity, new Damage(10));
-```
-
-Use `entity.Execute(...)` or `new Health.View(entity)` only inside a visible `Context<World>.With(...)` scope or another entry point that establishes `Context<World>.Current` (see §8 for the thread-static caveat).
-
-Direct component writes are allowed for deliberately silent/internal mutation:
-
-```csharp
-ref var health = ref entity.Get<Health>();
-health.Value = 90; // No Health.SetValue event.
-```
-
-The comment is mandatory when bypassing an event is non-obvious.
-
-### Hand-written commands
-
-- Use `readonly record struct`.
-- Choose `ICommand<TComponent>`/`IPureCommand<TComponent>` when the operation can work on an existing component reference.
-- Keep mutation in one implementation and delegate overloads to it.
-- Document whether the command body emits nested generated events.
-
-```csharp
-public readonly record struct Damage(float Amount) : ICommand<Health>
-{
-    public void Execute(World world, Entity target)
-        => Execute(world, target, ref target.Get<Health>());
-
-    public void Execute(World world, Entity target, ref Health health)
-        => health.Value -= Amount;
-}
-```
-
-Calling `world.Execute(entity, ref health, command)` dispatches `Damage` once after the mutation. It does not automatically dispatch `Health.SetValue` unless the command uses the generated view.
-
-## 6. Functional and Higher-Order Patterns
-
-### Choose the smallest correct abstraction
-
-| Need | Pattern |
+| Requirement | API |
 |---|---|
-| Fixed-type callback | A named Sia delegate such as `ComponentHandler<C1, C2>` |
-| Callback generic over a type selected by the callee | A small struct implementing the appropriate generic-handler interface |
-| Compile-time heterogeneous values | `IHList`/`HList<,>` |
-| Small compile-time type set | `TypeUnion<T1,...,TN>`; read the equality limitation in [`Sia/Auxiliary.md`](Sia/Auxiliary.md) |
-| Host predicate composition | `IEntityMatcher` plus `And`, `Or`, `Not`, `With`, `Without` |
-| Reusable ordered system composition | Immutable `SystemChain` |
-| Small per-entity system | `FSystem`/`SystemChain.Add(ComponentHandler<...>)` |
-| Stateful lifecycle or non-iteration logic | A named `SystemBase` subclass |
-| Captured read-only loop data | `in TData` plus a `static` lambda |
-| Per-closed-type cache | A static generic holder |
+| Fixed-type callback | Component delegate |
+| Callee-selected generic callback | Generic-handler struct |
+| Heterogeneous values | `IHList` |
+| Type collection | `TypeUnion<T...>` |
+| Host predicate | `IEntityMatcher` |
+| Ordered systems | `SystemChain` |
+| Dependency-ordered frame | `Scheduler` |
+| One slice operation | `FSystem` |
+| Stateful/lifecycle system | `SystemBase` subclass |
+| Reducer-derived ECS tree | `Sia.Reactive` |
+| Read-only loop data | `in TData` and static lambda |
+| Closed-type cache | Static generic holder |
 
-### Generic handlers
+Use constrained handler structs only when the callback method must itself be
+generic. Do not replace fixed-type delegates with handlers.
 
-C# cannot express a delegate whose invocation itself remains generic over a type chosen inside the callee. Use the existing handler interfaces for that case:
-
-```csharp
-private readonly struct TypePrinter : IGenericTypeHandler
-{
-    public void Handle<T>()
-        => Console.WriteLine(typeof(T));
-}
-```
-
-Pass handler structs through constrained generic parameters by `in` or `ref`. This avoids boxing at the intended call sites and gives the JIT an opportunity to specialize; do not claim devirtualization or inlining without measurement.
-
-Do not replace an ordinary fixed-type lambda with a generic handler merely for style. The handler pattern exists to express a generic method callback, not to make every callback a struct.
-
-### Functional systems
-
-Use the lambda-backed form when the whole system is one component-slice operation:
-
-```csharp
-var movement = SystemChain.Empty.Add(
-    static (ref Position position, ref Velocity velocity) =>
-        position.Value += velocity.Value);
-```
-
-Use a class when any of these apply:
-
-- constructor or mutable system state;
-- lifecycle hooks;
-- several ordered passes;
-- deferred structural changes;
-- error policy or metrics;
-- cross-world extraction;
-- logic that does not reduce to one query slice.
-
-### Matcher composition
-
-`With` and `Without` take an `ITypeUnion`, not generic type arguments:
-
-```csharp
-var matcher = Matchers.Of<Position, Velocity>()
-    .Without(new TypeUnion(typeof(Disabled), typeof(Paused)));
-```
-
-Keep a canonical type order because `TypeUnion` equality is not reliably order-independent at this commit.
-
-Avoid the snapshot's incorrect algebraic folds — `Not` over a multi-type `Of`/`Exclude` leaf and `Matchers.Any.With(...)` both mis-fold. Express those predicates with explicit `And`/`Or` leaves; the defect list lives in [`Sia/Entities.md`](Sia/Entities.md).
-
-### Static lambdas and explicit state
-
-Hot iteration code must not capture a closure:
+Hot callbacks must not capture closures:
 
 ```csharp
 query.ForSlice(deltaTime,
@@ -223,140 +99,117 @@ query.ForSlice(deltaTime,
         position.Value += velocity.Value * dt);
 ```
 
-If state is mutable, pass a dedicated reference object intentionally and document synchronization. `in` makes the reference/struct parameter read-only; it does not make the referenced object immutable.
+## Entity and Query Safety
 
-## 7. Entity and Query Safety
+- Check `Contains<T>` before `Get<T>` unless the matcher proves membership.
+- Never cache `Entity.Slot` across structural changes.
+- Treat destroyed handles as permanently invalid.
+- Do not structurally mutate the iterated host/query.
+- Defer structural changes until after iteration.
+- Debug version guards are diagnostics only.
+- Resolve offsets once per host/range.
+- Branch on storage kind outside the entity loop.
+- `Entity` identity survives migration, not serialization/reload.
+- `World.Query(matcher)` may return a shared cached query; define a disposal owner.
+- Keep a canonical type order for `TypeUnion` equality/cache keys.
+- Avoid `Matchers.Any.With(...)` and multi-type leaf `Not`; see
+  [Entities](Sia/Entities.md).
 
-- Call `Contains<T>()` before `Get<T>()` when membership is not implied by the matcher.
-- Never cache `Entity.Slot` across create, destroy, add, or remove operations.
-- Do not retain an `Entity` after `Destroy`; pooled objects can be reused.
-- Prefer creating the complete initial `HList`; for later additions use `AddMany`/bundles rather than the defective single-component `Add` path at this snapshot.
-- Do not structurally mutate the host/query being iterated. Collect intended changes and apply them after iteration.
-- Do not move entities between archetypes while reactive systems are observing them; host move notifications do not update reactive per-host bookkeeping correctly.
-- Debug-only version guards are diagnostics, not a Release safety mechanism.
-- Resolve all component offsets once per host/range, then iterate.
-- Branch on sequential versus non-sequential storage outside the entity loop.
-- Treat an `Entity` hash code as unstable across host/slot changes; prefer `EntityId` only for a single live lifetime, or an application-owned ID for persistence.
-- `World.Query(matcher)` returns a cached shared instance. Do not use an arbitrary returned query as a private `using` scope; designate ownership before disposing it.
+## Concurrency and Runners
 
-Deferred structural change pattern:
+- Document whether an API is single-threaded, multi-producer, multi-consumer, or
+  externally synchronized.
+- Require positive parallelism and direct group task counts.
+- Use `RunnerBarrier` for completion or exception observation.
+- No-barrier parallel runs are fire-and-forget.
+- Do not dispose runners with active producers/work.
+- Parallel slices require independent rows or explicit synchronization.
+- Thread-static `Context<T>` does not flow to workers.
 
-```csharp
-var toDestroy = new List<Entity>();
+## Errors and Lifecycle
 
-query.ForSlice(toDestroy,
-    static (in List<Entity> pending, Entity entity, ref Health health) => {
-        if (health.Value <= 0) {
-            pending.Add(entity);
-        }
-    });
+- Validate public capacity/index/count/type-membership inputs.
+- Use `Try*` for expected absence and exceptions for invariant violations.
+- Disposal must be idempotent and release owned resources/listeners.
+- Dispose in reverse construction order.
+- Finalizers release unmanaged resources only; do not invoke user cleanup.
+- Restore mutable state in `finally`.
+- Use a depth counter or queue for re-entrant dispatch state.
+- Continue independent cleanup after a failure and aggregate later errors when
+  partial cleanup would leak resources.
 
-foreach (var entity in toDestroy) {
-    entity.Destroy();
-}
-```
+## Unsafe and Performance Code
 
-Do not use this exact list from parallel iteration without synchronization or per-worker buffers.
+- Restrict `unsafe` code to storage, offsets, serialization, or generator glue.
+- Enforce `where T : unmanaged` for native storage where possible; otherwise
+  document and validate the precondition.
+- Do not retain unpinned managed pointers across allocation points.
+- Reserve `AggressiveInlining` for small hot forwarders.
+- Pool only with explicit reset, ownership, shutdown, and stale-reference rules.
+- Label performance claims as structural or include benchmark configuration.
 
-## 8. Concurrency and Runners
+## Generator Rules
 
-- State explicitly whether an API is single-threaded, multi-producer, multi-consumer, or externally synchronized.
-- Ordinary `List<T>`, `Dictionary<TKey,TValue>`, `HashSet<T>`, and mutable entities are not made thread-safe by an atomic swap flag.
-- Require positive `DegreeOfParallelism` and positive direct group `taskCount`.
-- Use `RunnerBarrier` whenever the caller depends on completion or exceptions.
-- Treat no-barrier `ParallelRunner.Run` as fire-and-forget; the next system/action may start first.
-- Never dispose a runner while producers can still enqueue work.
-- Keep each parallel slice independent, or synchronize shared writes explicitly.
-- Do not assume thread-static `Context<T>` is present on runner workers.
+- Annotated and reproduced containing declarations must be `partial`.
+- Place generated targets in a named namespace.
+- Add a compile fixture for each attribute combination.
+- `[Sia]`: writable, non-static member.
+- `[SiaBundle]`: public instance members with unique component types.
+- `[SiaEvents]`: at least one public concrete non-generic nested `IEvent`.
+- `[SiaTemplate]`: use non-empty mutable templates unless supplying missing
+  static contracts manually.
+- `[SiaSystem]`: class implementing `ISystem`.
+- `[ReactiveComponent]`: static partial class; readonly record-struct props/state;
+  record message; static nested callbacks.
+- Pure reactive functions use props or `Reactive.Provide/Use`, not `Context<T>`.
+- Avoid unsupported indexers, duplicate/hidden names, invalid generated names,
+  and nesting deeper than one containing type.
+- Do not rely on `[Sia(InjectContext = true)]` to assign the current entity.
+- Never edit `.g.cs` output.
 
-## 9. Error Handling, Disposal, and Re-entrancy
+## Events and Serialization
 
-- Validate public arguments at the boundary, including capacity, index, count, and required type membership.
-- Use a module-specific exception only when a real hierarchy exists (see the §15 deviation table for the current sibling-exception state).
-- Use `Try...` for expected absence and exceptions for invariant violations.
-- Do not catch all exceptions merely to turn unsafe memory access into optional access in new APIs; test the precondition first.
-- Disposal must be idempotent, release owned resources, unsubscribe handlers, and leave the object observably unusable or harmless.
-- Dispose in reverse ownership/construction order unless a documented dependency requires otherwise.
-- Do not run arbitrary user cleanup from a finalizer. Finalizers should release only unmanaged resources through a safe handle or equivalent.
-- At this snapshot, explicitly remove known addon types and dispose their external resources; `World.ClearAddons`/`World.Dispose` can leave addons behind.
-- Protect state restoration with `try/finally`:
+- Higher-order control events define vocabulary; listeners implement policy.
+- `HOEvents.Revert<T>` is not currently sendable as `IEvent`.
+- Commands and structural mutations are not transactions.
+- Use `EventQueue` for multi-producer handoff; serialize channel/history/dispatcher
+  and reactor access.
+- Serialize only a quiescent world.
+- Load into a new observer-free world, validate complete input and invariants,
+  then publish it.
+- Wrap `BinaryWorldSerializer` with version, length, size, integrity, and migration
+  policy.
 
-```csharp
-reactiveQuery.Frozen = true;
-try {
-    system.Execute(world, reactiveQuery);
-}
-finally {
-    reactiveQuery.ClearCollected();
-    reactiveQuery.Frozen = false;
-}
-```
+## Documentation
 
-- Model dispatcher re-entrancy with a depth counter or explicit queue, not a single Boolean that nested calls can reset.
+- English for committed API documentation and comments.
+- State API, behavior, preconditions, ownership, ordering, exceptions, and current
+  limitations.
+- Omit background explanation and implementation details that do not affect use,
+  correctness, extension, or compatibility.
+- Prefer explicit-world examples; show the complete ambient context when used.
+- Do not claim safety, zero allocation, order independence, or thread safety
+  without satisfying the complete claim.
 
-## 10. Unsafe and Performance-Sensitive Code
+## Tests
 
-- Confine `unsafe` code to storage, offset, serialization, or generator plumbing with a documented invariant.
-- Add `where T : unmanaged` when native memory truly requires it. If compatibility prevents the constraint, validate and document the precondition.
-- Never hold a raw pointer to a managed reference across an operation that may allocate unless the storage is correctly pinned/tracked.
-- `AggressiveInlining` is reserved for small hot forwarders; it is a hint, not a guarantee.
-- `in` is not automatically faster for every struct. Use it for semantic read-only intent or measured copy reduction.
-- Pool only after measuring meaningful allocation churn, and define reset, ownership, shutdown, and stale-reference behavior first.
-- Prefer immutable/frozen collections for read-mostly finalized data, but do not describe construction as allocation-free.
-- Performance claims in documentation must say whether they are structural (for example, “no closure object is generated by a static lambda”) or measured (include benchmark configuration).
+- Add a regression before removing a documented defect.
+- Cover empty, one, many, missing, duplicate, boundary, malformed, disposed,
+  re-entrant, and concurrent cases separately.
+- Range tests assert exactly-once visits across multiple hosts.
+- Entity pool tests force state reuse and verify stale generations.
+- Concurrency tests use multiple producers/consumers and bounded completion.
+- Generator tests assert diagnostics and emitted contracts.
+- Test Debug and Release when behavior depends on a Debug-only guard.
 
-## 11. Source Generator Boundary
+## Existing Naming/Style Deviations
 
-- Every annotated type and every containing type emitted as `partial` must be declared `partial` by the user.
-- Compile a minimal fixture for each new attribute combination.
-- `[Sia]` members must be writable and non-static.
-- `[SiaBundle]` members must be public instance fields/properties and must not repeat a component type.
-- `[SiaEvents]` needs at least one public, non-abstract nested `IEvent` at this snapshot.
-- `[SiaTemplate]` should be non-empty and mutable (`Immutable = false`) at this snapshot.
-- Avoid indexers, duplicate hidden/inherited names, invalid component-name strings, and nesting deeper than one containing type until diagnostics/tests exist.
-- Do not rely on `InjectContext = true`; establish `Context<Entity>` explicitly.
-- Never edit emitted `.g.cs` output. Change the annotated source or generator and add a generator fixture.
-
-## 12. Events and Persistence Boundaries
-
-- Treat `Cancel`, `Pause`, `Resume`, and `Revert` as vocabulary. Write and test the listener/system that gives each control event semantics.
-- The built-in `HOEvents.Revert<T>` is not sendable at this snapshot; see [`Sia/Events.md`](Sia/Events.md) for the cause and the two-interface workaround.
-- Commands and world structural mutations are not transactions. Validate first; if dispatch fails after mutation, reconcile or fail the containing operation explicitly.
-- Use `EventQueue` for multi-producer hand-off to one consumer. Keep `EventChannel`, histories, dispatch, and reactors externally serialized.
-- Serialize only while the world is quiescent. Load into a fresh world with no reactors/listeners, validate full input consumption and graph invariants, then publish the world.
-- Put a version, length, size limits, integrity/authenticity check, and migration policy around `BinaryWorldSerializer`; its inner format is not an untrusted durable protocol.
-
-## 13. Documentation and Example Style
-
-- English only for committed API documentation and code comments, unless a localization tree is introduced.
-- Lead with behavior and preconditions; explain internals only when they affect correctness or extension work.
-- Every code block must declare or clearly name omitted prerequisites.
-- Prefer explicit-world examples. If ambient context is intentional, show the scope.
-- Mark silent mutation, thread ownership, disposal ownership, ordering, and exception behavior.
-- State important preconditions and current limitations next to the API or example they affect.
-- Do not use “safe,” “zero-allocation,” “order-independent,” or “thread-safe” without satisfying the whole claim.
-
-## 14. Test Standard
-
-- Add a regression test before removing a known-defect warning.
-- Test empty, one, many, missing, duplicate, boundary, malformed, disposed, re-entrant, and concurrent cases separately.
-- Range tests must assert every element is visited exactly once across several hosts.
-- Pool tests must force reuse and exercise stale handles.
-- Concurrency tests need multiple producers/consumers and bounded completion.
-- Generator tests must assert compilation diagnostics and relevant emitted members, not only runtime use of one happy-path fixture.
-- Run both Debug and Release when correctness currently depends on a `[Conditional("DEBUG")]` guard.
-
-## 15. Snapshot Deviations to Standardize
-
-| Deviation in `2490804` | Standard for new code |
+| Existing code | New code standard |
 |---|---|
-| Most files put file-scoped `namespace` before `using`; four put `using` first. | `using` first, file-scoped namespace second. |
-| Private static fields use both `_name` and `s_name`. | `_camelCase` for private/internal fields. |
-| `BufferUtils`/`WorldHostUtils` versus `EntityUtility`. | `Utils`. |
-| Several exception classes are siblings despite a `SystemException` type. | Create and actually use a module base, or keep independent types and do not imply a hierarchy. |
-| `ParallelSystemBase` method names differ by arity (`HandleSlice` versus `OnExecute`). | Choose one callback name for the full family. |
-| `UnmanagedArrayBuffer<T>` lacks an `unmanaged` constraint. | Enforce the native-memory requirement. |
-| Context-dependent examples omit the scope because `ExampleRunner` sets it globally. | Show explicit `World` or the complete context scope. |
-| Generated and hand-written namespace/brace styles differ. | Generated style is generator-owned; hand-written style follows this guide. |
+| Namespace-before-using files | `using` before namespace |
+| Private static `_name`/`s_name` mix | `_camelCase` |
+| `BufferUtils`/`WorldHostUtils`/`EntityUtility` | `*Utils` |
+| Inconsistent parallel callback names | One name across arities |
+| Unconstrained native buffer type | Enforce unmanaged requirement |
 
-Behavioral limitations belong in the affected module reference and must not be normalized as style.
+Behavioral defects belong in the affected module reference, not in this table.

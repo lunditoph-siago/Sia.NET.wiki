@@ -1,64 +1,53 @@
-# Common Reactor Infrastructure
+# Common Reactor APIs
 
-Source: `Reactors/Common/ReactorBase.cs`, `Reactors/Common/Components/Sid.cs`.
+## Source Files
+
+| Path | Scope |
+|---|---|
+| `Sia.Prelude/Reactors/Common/ReactorBase.cs` | Reactor lifecycle and subscriptions |
+| `Sia.Prelude/Reactors/Common/Components/Sid.cs` | Observable identifier component |
+
+Namespace: `Sia.Reactors`.
 
 ## `ReactorBase`
 
-`ReactorBase` implements `IAddon` and stores its owning `World`. Protected `Listen` overloads register:
+`ReactorBase : IAddon` stores its owning `World`. Protected `Listen` overloads
+support global, typed, void-returning, and target-specific listeners. Registered
+unlisten operations run during `OnUninitialize`.
 
-- an `IEventListener<Entity>` globally;
-- a typed `WorldDispatcher.Listener<TEvent>`;
-- a void-returning “forever” listener wrapped to return `false`;
-- a per-target `IEventListener<Entity>`.
-
-Each helper also records a matching unlisten closure. `OnInitialize` assigns the world; the non-generic `OnUninitialize` invokes and clears those closures.
-
-Derived reactors should call the base lifecycle methods exactly once and should not retain a world after uninitialization.
+Derived lifecycle overrides must call the base implementation exactly once.
 
 ## `ReactorBase<TTypeUnion>`
 
-The generic base adds entity membership observation:
+The generic base:
 
-1. construct a matcher from `TTypeUnion`;
-2. obtain the world's cached reactive query;
-3. subscribe to matching host additions;
-4. subscribe to each host's create/release callbacks;
-5. replay entities already present in those hosts;
-6. call `OnEntityAdded` / `OnEntityRemoved` in the derived reactor.
+- creates a matcher from `TTypeUnion`;
+- obtains the world's reactive query;
+- observes matching host add/remove and entity create/release;
+- replays existing entities;
+- calls `OnEntityAdded` and `OnEntityRemoved`;
+- detaches listeners and disposes its query on uninitialization.
 
-This replay means a reactor acquired after entity creation still indexes existing matching entities.
-
-### Cleanup Defect
-
-`ReactorBase<TTypeUnion>.OnUninitialize` calls `base.OnInitialize(world)` instead of `base.OnUninitialize(world)`. Dispatcher listeners recorded by `Listen` remain registered. The method also disposes a cached world query that may be shared by another consumer.
-
-Treat generic reactors as world-lifetime objects at this commit. Do not remove and re-add them expecting a clean subscription state.
+`World.Query` caches equal matchers. Do not share this owned query with another
+consumer that disposes it independently.
 
 ## `Sid<TId>`
 
-`Sid<TId>` is the shared identifier component for Mapper and Aggregator:
-
 ```csharp
-var id = Guid.NewGuid();
 var entity = world.Create(HList.From(Sid.From(id)));
-```
-
-`TId` must be non-null. Mapper and Aggregator additionally require `IEquatable<TId>`.
-
-The generated `Sid<TId>.SetValue` setter records the old value in `Previous` before assigning the new value. Reactors listen to that command to remove the old mapping/group and add the new one.
-
-Change the id through an explicit world command:
-
-```csharp
 world.Execute(entity, new Sid<Guid>.SetValue(newId));
 ```
 
-`entity.SetSid(newId)` is shorthand using `World.Current`. It is valid only inside a known ambient world scope.
+`SetValue` copies the old key to `Previous`, assigns `Value`, then dispatches the
+command. Direct `ref` mutation leaves reactor indexes stale.
 
-A direct reference write does not send `SetValue` and leaves the reactor index stale.
+`entity.SetSid(id)` requires an ambient `World.Current`; prefer explicit
+`world.Execute` outside a known context scope.
 
-## Concurrency and Entity Identity
+## Constraints
 
-Reactors execute synchronously on the thread that sends the event or performs the structural operation. Their `Dictionary`, `HashSet`, and pool stacks have no synchronization.
-
-Internal sets also use `Entity` as a key. Entity equality/hash includes mutable host and slot state, and entity objects are pooled. Avoid archetype moves while an entity is indexed, and never retain destroyed entity handles.
+- Reactor callbacks execute synchronously on the mutating thread.
+- Reactor collections are not synchronized.
+- `Entity` equality remains stable across archetype migration.
+- Stored destroyed entities are invalid and must be removed through lifecycle
+  callbacks.

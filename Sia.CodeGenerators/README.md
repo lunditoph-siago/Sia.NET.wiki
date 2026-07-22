@@ -1,61 +1,47 @@
 # Sia.CodeGenerators Reference
 
-`Sia.CodeGenerators` is a `netstandard2.0` Roslyn incremental-generator project. It emits the repetitive glue required by Sia's command, view, bundle, event-union, and template contracts.
+Target: `netstandard2.0`. Language: C# 14. Package type: Roslyn analyzer.
 
-The core `Sia` project defines those contracts but does not reference the generator. A consuming project references it as an analyzer:
-
-```xml
-<ProjectReference Include="..\Sia.CodeGenerators\Sia.CodeGenerators.csproj"
-                  OutputItemType="Analyzer"
-                  ReferenceOutputAssembly="false" />
+```shell
+dotnet add package Sia.CodeGenerators
 ```
 
-## Feature Index
+## Generated APIs
 
-| Attribute | Detailed reference | Generated surface |
+| Input | Output | Reference |
 |---|---|---|
-| `[Sia]` | [Properties and Views](Properties-and-Views.md) | `SetXxx` commands, component views, and immutable-container item commands. |
-| `[SiaBundle]` | [Bundles](Bundles.md) | `IStaticBundle` and a baked `HList` component group. |
-| `[SiaEvents]` | [Event Unions](Event-Unions.md) | `IEventUnion` over supported nested event types. |
-| `[SiaTemplate]`, `[SiaIgnore]` | [Templates](Templates.md) | A component record, constructor, reset command, property commands, view, and command-type enumeration. |
+| `[Sia]` | Setter/item commands and component view | [Properties and Views](Properties-and-Views.md) |
+| `[SiaBundle]` | `IStaticBundle` implementation | [Bundles](Bundles.md) |
+| `[SiaEvents]` | `IEventUnion<TSelf>` implementation | [Event Unions](Event-Unions.md) |
+| `[SiaTemplate]` | Component construction, commands, view | [Templates](Templates.md) |
+| `[SiaSystem]` | Assembly system descriptor provider | [System Descriptors](System-Descriptors.md) |
+| `[ReactiveComponent]` | Cached reactive `Definition` | [Reactive Components](Reactive-Components.md) |
+| `Reactive.Group` / `Term.Group` | Typed group arities 1–16 | [Reactive Components](Reactive-Components.md) |
 
-## Source Layout
+## Diagnostics
 
-| Source file | Responsibility |
+| ID | Condition |
 |---|---|
-| `Common.cs` | Symbol/property metadata, type rendering, namespace/containing-type emission, and indentation helpers. |
-| `Compatibility.cs` | Compiler attribute polyfills required by the `netstandard2.0` analyzer target. |
-| `SiaPropertyGenerator*.cs` | Emits `[Sia]`, setter commands, views, and immutable-container commands. |
-| `SiaBundleGenerator*.cs` | Emits `[SiaBundle]` and `IStaticBundle` implementations. |
-| `SiaEventsGenerator*.cs` | Emits `[SiaEvents]` and event-type traversal. |
-| `SiaTemplateGenerator*.cs` | Emits `[SiaTemplate]`, `[SiaIgnore]`, and complete component records. |
+| `SIA001` | `[SiaSystem]` target does not implement `ISystem` |
+| `SIA100` | Reactive container is not a static partial class |
+| `SIA101` | Missing or invalid `InitialState`, `Reduce`, or `Render` |
+| `SIA102` | Invalid props/state/message record shape |
+| `SIA103` | Nested reactive callback is not static |
+| `SIA104` | Pure reactive function accesses `Context<T>` |
+| `SIA105` | `Reactive.On` message is incompatible with the reducer |
 
-Each generator uses `ForAttributeWithMetadataName`, projects syntax/symbol data into immutable records, and registers source output. The generated attribute declarations are added during post-initialization, so consumers do not define the attributes themselves.
+## Constraints
 
-Emission in `Common.cs` uses an RAII-style scope pattern worth preserving: `GenerateInNamespace`, `GenerateInPartialTypes`, and each generator's `GenerateIn*Type` helper write the opening declaration plus `{`, increment the `IndentedTextWriter` indent, and return an `EnclosingDisposable` whose `Dispose` writes the matching `}` (once per nesting level — `GenerateInPartialTypes` counts the whole containing-type chain into a single disposable) and un-indents. Generator code therefore nests C# `using` blocks that structurally mirror the emitted code's nesting, making unbalanced braces unrepresentable; `SiaTemplateGenerator` asserts `source.Indent == 0` after the outermost scope closes. The global-namespace and zero-parent cases return a shared `EmptyDisposable.Instance` so callers never branch.
+- Annotated targets and reproduced containing declarations must be `partial`.
+- Place generated targets in a named namespace; older generators produce invalid
+  hint names for global-namespace declarations.
+- Generated identifiers must not collide with declared members.
+- Older generators report some invalid shapes as C# compilation errors instead
+  of analyzer diagnostics.
+- Do not edit `.g.cs` output.
+- The generator assembly must not reference the Sia runtime.
 
-## Shared Generation Rules
+For missing output, build the smallest containing project and inspect analyzer,
+compiler, and emitted-file diagnostics.
 
-- Keep annotated types at namespace scope or one containing type deep at this commit.
-- Any containing declaration reproduced by a generator must be compatible with a generated `partial` declaration.
-- Use valid, non-colliding C# identifiers for components, members, container item names, and generated type names.
-- Generated output targets Sia contracts through fully qualified names where practical.
-- Never edit `.g.cs` output. Change the annotated source or the generator.
-
-## Generated Files
-
-Property generation produces one file per annotated member. Bundles, event unions, and templates produce one file per annotated type. File names include the namespace and containing types to reduce collisions.
-
-When a generated member is missing:
-
-1. Build the smallest project containing the annotated declaration.
-2. Inspect compiler and generator diagnostics.
-3. Inspect the emitted `.g.cs` file under the intermediate build directory.
-4. Confirm the member shape and every containing `partial` declaration.
-5. Add a compile-time regression fixture before changing a generator.
-
-## Known Boundaries at `2490804`
-
-The generators do not provide purpose-built diagnostics for every rejected or malformed shape. Expression-bodied properties, `init`-only members, indexers, duplicate members/types, generic nested events, deep containing-type chains, empty templates, and some immutable-template configurations can fail through a generator exception or downstream compiler error. Each feature page lists the relevant safe subset.
-
-See [`../CONTRIBUTING.md`](../CONTRIBUTING.md) for hand-written code conventions. Generated formatting remains generator-owned.
+See [CONTRIBUTING](../CONTRIBUTING.md).

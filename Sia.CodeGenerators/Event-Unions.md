@@ -1,12 +1,17 @@
-# `[SiaEvents]` Event Unions
+# `[SiaEvents]`
 
-Source: `SiaEventsGenerator.cs`, `SiaEventsGenerator.Attributes.cs`.
+## Source Files
 
-`[SiaEvents]` turns supported nested event declarations into an `IEventUnion`. The result can be used as a system trigger/filter or passed anywhere Sia expects event-type traversal.
+| Path | Scope |
+|---|---|
+| `Sia.CodeGenerators/SiaEventsGenerator.cs` | Event-union analysis and emission |
+| `Sia.CodeGenerators/SiaEventsGenerator.Attributes.cs` | `[SiaEvents]` declaration |
 
-## Declaration
+Generates a named `IEventUnion<TSelf>` from qualifying nested event types.
 
 ```csharp
+namespace Example;
+
 [SiaEvents]
 public partial class MovementEvents
 {
@@ -15,23 +20,16 @@ public partial class MovementEvents
 }
 ```
 
-The annotated target can be a partial class or struct. Supported nested events are public, concrete, non-generic types assignable to `IEvent`.
+Generated members:
 
-## Generated Contract
-
-The partial type implements `IEventUnion` and adds:
-
-- `StaticEventTypes`, one cached `ITypeUnion` containing the nested event types;
-- instance `EventTypes`, forwarding to the static value;
-- `HandleEventTypes<THandler>`, which invokes a generic type handler for each event.
-
-Use the generated union as a system trigger:
+- `StaticEventTypes`;
+- instance `EventTypes`;
+- static `HandleEventTypes(IGenericTypeHandler<IEvent>)`;
+- non-generic interface traversal forwarding to the static member.
 
 ```csharp
 public sealed class MovementObserver()
-    : SystemBase(
-        Matchers.Of<Position>(),
-        new MovementEvents())
+    : SystemBase(Matchers.Of<Position>(), new MovementEvents())
 {
     public override void Execute(World world, IEntityQuery query)
     {
@@ -42,14 +40,14 @@ public sealed class MovementObserver()
 }
 ```
 
-The union describes event types only. It does not buffer event values or assign semantics beyond normal dispatcher/system behavior.
+## Constraints
 
-## Preconditions and Limits
+- Target: partial class or struct.
+- Requires at least one public, concrete, non-generic nested `IEvent`.
+- Containing declarations reproduced by generated output must be `partial`.
+- Keep the target at namespace scope or one containing level deep.
+- The union contains event types only; it does not store event values.
 
-- Declare at least one qualifying nested event. The zero-event path indexes an empty collection and fails during generation.
-- Nested events must be non-generic at this commit; generic declarations can produce invalid generated type syntax.
-- Keep names distinct and valid after qualification.
-- Keep the annotated type at namespace scope or one containing level deep.
-- Make containing declarations `partial` where generated output needs to reproduce them.
+Use `EventUnion.Of<T1, ...>()` for unnamed one-off unions.
 
-For one-off triggers, `EventUnion.Of<T1, ...>()` is usually simpler. Use `[SiaEvents]` when the event family is a named domain concept or is shared by several systems.
+See [Events](../Sia/Events.md).
