@@ -24,8 +24,10 @@ Generated members:
 
 - `StaticEventTypes`;
 - instance `EventTypes`;
-- static `HandleEventTypes(IGenericTypeHandler<IEvent>)`;
-- non-generic interface traversal forwarding to the static member.
+- static `HandleEventTypes(IGenericTypeHandler<IEvent>)`.
+
+The non-generic `IEventUnion.Handle` forwarding to `HandleEventTypes` is a
+default interface method on `IEventUnion<TSelf>` itself, not generated output.
 
 ```csharp
 public sealed class MovementObserver()

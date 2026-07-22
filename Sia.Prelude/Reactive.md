@@ -40,6 +40,12 @@ world.FlushReactive();
 Use static callbacks. Captured delegate identity and mutable ambient state are
 not valid component inputs.
 
+As a nested node, `Reactive.Component<TProps,TState,TMessage>(component, in
+props)` wraps an existing `ReactiveComponent` definition, while the overload
+`Reactive.Component<TProps,TState,TMessage>(initial, reduce, render, in
+props)` builds the node directly from inline callbacks, caching the
+underlying `ReactiveComponent` by delegate reference equality.
+
 ## Mount API
 
 `ReactiveMount<TProps,TState,TMessage>` exposes:
@@ -122,8 +128,12 @@ reorder; missing keys unmount.
 
 ## Context and State
 
-`Provide<T>` establishes a typed scope. `Use<T>` resolves the nearest provider
-and records an invalidation dependency. A missing provider throws.
+`Reactive.Provide<TContext,TChildren>(value, children)` establishes a typed
+scope around a child node. `Reactive.Use<TContext,TTerm>(render)` renders
+`render` with the nearest `TContext` value resolved through
+`ExpandContext.Use<TCtx>()`, which walks the enclosing scopes, records an
+invalidation dependency, and throws `InvalidOperationException` when no
+provider is found.
 
 Custom specs use `ExpandContext.UseState<TState>()` or `UseState(initial)`.
 Hook-style state calls must retain count, order, and type across expansions.
@@ -154,7 +164,8 @@ var node = Reactive.Schedule(
         Reactive.System<MovementSystem>()));
 ```
 
-The marker type maps to a `ScheduleLabel` using its assembly-qualified name.
+The marker type maps to a `ScheduleLabel` using its assembly-qualified name,
+falling back to `FullName` then `Name` when unavailable.
 `Reconciler` registers as an `IScheduleSource`; `Scheduler.Tick()` flushes at
 frame start and before each schedule.
 
@@ -167,7 +178,9 @@ frame start and before each schedule.
 - After reconciliation failure, explicitly update or invalidate the affected
   mount before retrying its expansion.
 - Props/state require stable equality and immutable semantics.
-- Generated pure callbacks cannot access ambient `Context<T>`.
+- Generated pure callbacks cannot access ambient `Sia.Context<T>`
+  ([Auxiliary](../Sia/Auxiliary.md)); pass values through props or
+  `Provide`/`Use` instead.
 - Reconciliation and flush are single-threaded.
 - Cross-thread messages require a serialized queue.
 - Unmount roots whose lifetime is shorter than the world.

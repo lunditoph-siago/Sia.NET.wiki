@@ -13,6 +13,9 @@
 | `Sia/Systems/FSystem.cs`, `Sia/Systems/ParallelSystemBase.cs` | Functional and parallel systems |
 | `Sia/Systems/EventSystemBase.cs` | Event-oriented bases |
 | `Sia/Systems/ExtractSystemBase.cs`, `Sia/Systems/SnapshotExtractSystem.cs` | Extraction APIs |
+| `Sia/Systems/Interfaces/IScheduleEntry.cs`, `Sia/Systems/Interfaces/IScheduleSource.cs` | Scheduler registration contracts |
+| `Sia/Systems/ScheduleRegistration.cs` | Idempotent registration handle |
+| `Sia/Systems/Exceptions/*` | System/schedule exception types |
 
 ## `ISystem`
 
@@ -115,8 +118,8 @@ provider at assembly scope.
 
 ## `SystemStage`
 
-Stage construction creates entry resources, initializes systems, and composes
-one tick delegate.
+Stage construction creates entry resources, composes the combined tick
+delegate, then initializes systems in entry order.
 
 Lifecycle guarantees:
 
@@ -190,7 +193,10 @@ not perform unsynchronized world/dispatcher structural mutation.
 - `TemplateEventSystemBase`: generated template command types.
 
 Register with `RecordEvent<T>()` or `RecordEvents<TUnion>()` during
-initialization. Dispatch and stage ticks must not race.
+initialization. Each recorded event replay wraps `HandleEvent` in a try/catch
+that forwards to the overridable `HandleException<TEvent>(entity, in event,
+exception)`, which defaults to `Console.Error.WriteLine`. Dispatch and stage
+ticks must not race.
 
 ## Extraction
 
@@ -198,8 +204,11 @@ initialization. Dispatch and stage ticks must not race.
 the current world. `null`/`Matchers.Any` uses that world directly; another
 matcher creates an owned cached query.
 
-`SnapshotExtractSystem<TExtract>` fills a reusable unmanaged `TExtract[]` and
-passes a `ReadOnlySpan<TExtract>` to `Render`.
+`SnapshotExtractSystem<TExtract>` requires subclasses to implement
+`ExtractMatcher` and `Extract(Entity)`. Calling `RunExtract()` — not
+`Execute`, which only calls `Render(Data)` — queries `ExtractMatcher`, fills a
+reusable unmanaged `TExtract[]`, and updates `Data`; call it before the tick
+that should observe fresh values.
 
 `ExtractChannel<T>` is a bounded channel for unmanaged values with `TryWrite`,
 `TryRead`, and `Drain`.
@@ -232,9 +241,13 @@ Startup (manual)
 Cycles throw `ScheduleCycleException`.
 
 `RegisterEntry(label, entry)` runs external entries after the schedule stage.
-`RegisterSource(source)` adds frame/schedule lifecycle callbacks. Both return an
-idempotent `ScheduleRegistration` exposing `IsAttached`. Failed `OnAttached`
-callbacks roll back the registration.
+`entry` implements `IScheduleEntry` (`OnAttached(scheduler, label)`, `Tick()`,
+`OnDetached(scheduler, label)`, the attach/detach hooks defaulting to no-ops).
+`RegisterSource(source)` adds frame/schedule lifecycle callbacks via
+`IScheduleSource` (`OnAttached(scheduler)`, `OnBeginTick()`,
+`OnBeforeSchedule(label)`, `OnDetached(scheduler)`). Both return an idempotent
+`ScheduleRegistration` exposing `IsAttached`. Failed `OnAttached` callbacks roll
+back the registration.
 
 Constraints:
 
@@ -246,7 +259,9 @@ Constraints:
 - do not mutate schedules from `OnBeforeSchedule` or during execution;
 - ticks cannot nest or start from lifecycle callbacks;
 - scheduler disposal during tick/lifecycle is rejected;
-- duplicate entry/source instances are rejected.
+- a duplicate source instance is rejected scheduler-wide; a duplicate entry
+  instance is rejected only within the same `ScheduleLabel` and may still be
+  registered under a different label.
 
 `Sia.Reactive.Reconciler` registers as a source and adds dynamic entries.
 
@@ -258,8 +273,7 @@ Constraints:
 | `InvalidSystemDependencyException` | Base for dependency graph errors |
 | `SystemCycleException` | System dependency cycle; exposes `Cycle` |
 | `ScheduleCycleException` | Schedule dependency cycle; exposes `Cycle` |
-| `SystemAlreadyRegisteredException` | Registration conflict type |
-| `SystemException` | General system exception type |
+| `SystemAlreadyRegisteredException`, `SystemException` | Defined but never thrown; the duplicate-registration cases above raise plain `InvalidOperationException` |
 
 See [Runners](Runners.md), [Worlds](Worlds.md), and
 [Reactive](../Sia.Prelude/Reactive.md).

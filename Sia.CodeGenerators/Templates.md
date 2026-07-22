@@ -7,7 +7,8 @@
 | `Sia.CodeGenerators/SiaTemplateGenerator.cs` | Template analysis and emission |
 | `Sia.CodeGenerators/SiaTemplateGenerator.Attributes.cs` | Template attributes |
 
-Generates a component record from a class, struct, or record template.
+Generates a component record from a `class` or `struct` template (including
+`record class`/`record struct`).
 
 ```csharp
 namespace Example;
@@ -43,6 +44,9 @@ configure setter and immutable-container item commands.
 ## Constraints
 
 - Public, non-static, non-ignored members are selected.
+- Containing declarations reproduced by generated output must be `partial`;
+  unlike `[SiaBundle]`/`[SiaEvents]`, the generator does not check this itself,
+  so a non-`partial` container surfaces as a plain `CS0260` compiler error.
 - Generated identifiers must be valid and unique.
 - Prefer namespace-scope templates with simple member shapes.
 - Nesting deeper than one containing type, indexers, duplicate/hidden members,

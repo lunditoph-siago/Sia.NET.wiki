@@ -13,6 +13,11 @@
 | `Sia/Worlds/WorldEvents.cs` | Lifecycle event types |
 | `Sia/Worlds/SubWorld.cs` | Parent/child world context |
 | `Sia/Worlds/Interfaces/*` | Addon and command contracts |
+| `Sia/Worlds/Extensions/WorldCommonHostExtensions.cs` | `Create`/`CreateUnmanaged` factories |
+| `Sia/Worlds/Extensions/EntityWorldContextExtensions.cs` | `Entity.Execute` world-context helpers |
+| `Sia/Worlds/Auxiliary/WorldHostUtils.cs` | Host-lookup helpers |
+| `Sia/Worlds/TypeIndexers/WorldAddonIndexer.cs` | Addon slot indexing |
+| `Sia/Worlds/TypeIndexers/WorldEntityHostIndexer.cs` | Host slot indexing |
 
 `World` owns hosts, dispatcher, cached queries, addons, and the entity-state pool.
 It also implements the `Matchers.Any` query.
@@ -99,8 +104,9 @@ Context<World>.With(world, () =>
     entity.Execute(new Health.SetValue(50)));
 ```
 
-Context does not flow to worker threads or async continuations. Prefer explicit
-world parameters.
+Context does not flow to worker threads or async continuations. Reading
+`World.Current` outside a `Context<World>.With` scope throws
+`NotSupportedException`. Prefer explicit world parameters.
 
 ## Addons
 
@@ -127,8 +133,11 @@ has 2048 fixed process-indexed slots.
 ## Queries
 
 `World.Query(matcher)` returns the world for `Matchers.Any`; otherwise it returns
-a cached reactive query. `Count` sums matching hosts. `Version` tracks host-set
-changes and disposal, not entity mutations.
+a cached reactive query. `Query<TTypeUnion>()` builds the matcher from a type
+union and goes through the same cache. The `Query(matcher, handler)`,
+`Query<TTypeUnion>(handler)`, and `Query<TData>(matcher, in data, handler)`
+callback overloads scan hosts directly and are not cached. `Count` sums matching
+hosts. `Version` tracks host-set changes and disposal, not entity mutations.
 
 Disposing a cached query removes it from the cache and can affect another holder.
 Cached queries have a finalizer, but deterministic disposal is required when

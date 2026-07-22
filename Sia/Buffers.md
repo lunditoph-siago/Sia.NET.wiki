@@ -21,7 +21,7 @@
 | `Dispose()` | Release owned storage |
 
 Callers must keep counts/capacities non-negative and below allocation-overflow
-limits; implementations do not validate these preconditions consistently.
+limits; neither implementation validates these preconditions.
 Implementations are not thread-safe.
 
 ## `ArrayBuffer<T>`

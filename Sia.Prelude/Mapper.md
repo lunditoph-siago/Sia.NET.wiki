@@ -32,7 +32,6 @@ world.Execute(entity, new Sid<Guid>.SetValue(Guid.NewGuid()));
 
 ## Constraints
 
-- Key uniqueness is not enforced.
 - Direct `Sid<TId>` reference mutation does not update the mapper.
 - Updates must be externally serialized.
 - Addon removal detaches listeners and disposes the owned query.

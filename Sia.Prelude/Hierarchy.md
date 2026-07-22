@@ -7,11 +7,14 @@
 | `Sia.Prelude/Reactors/Hierarchy/Hierarchy.cs` | Hierarchy reactor |
 | `Sia.Prelude/Reactors/Hierarchy/Node.cs` | Node component and events |
 
-Maintains roots, parent/child sets, and inherited enabled state for
-`Node<TTag>` entities.
+Maintains parent/child sets and inherited enabled state for `Node<TTag>`
+entities. `Hierarchy<TTag>.Root` exposes the current `IReadOnlySet<Entity>` of
+parentless nodes.
 
 `Node<TTag>` exposes `Parent`, `Children`, `IsSelfEnabled`, `IsEnabled`,
-`OnIsEnabledChanged`, `ChildAdded`, and `ChildRemoved`.
+`OnIsEnabledChanged`, `ChildAdded`, and `ChildRemoved`, plus a
+`Node(Entity? parent)` constructor for creating an entity already linked to a
+parent.
 
 ```csharp
 public sealed class SceneTree;

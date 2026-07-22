@@ -43,6 +43,10 @@ var mount = world.Mount(Counter.Definition, new CounterProps(0));
 - one public `Reduce(message)` extension on state returning the same state type;
 - one public `Render(state)` extension on props returning `ReactiveNode`.
 
+The extension receiver and the `Reduce`/`Render` parameter must each be marked
+`scoped in`; omitting either modifier fails validation (`SIA101`) as if the
+member were missing.
+
 Nested reactive callbacks must be static. Generated pure functions must not read
 ambient `Context<T>`. `Reactive.On<TEvent,TMessage>` messages must be assignable
 to the reducer message type.

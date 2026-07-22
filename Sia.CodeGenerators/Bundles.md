@@ -42,7 +42,8 @@ var entity = world.Create().AddBundle(new TransformBundle(
 ## Constraints
 
 - Target: partial `struct` or `record struct`.
-- Selected component types must be unique.
+- Selected component types should be unique; the generator does not check this
+  and emits an unchecked `HList` for duplicate types.
 - Avoid indexers, hidden members, inherited duplicate names, and nesting deeper
   than one containing type.
 - Containing declarations reproduced by generated output must be `partial`.

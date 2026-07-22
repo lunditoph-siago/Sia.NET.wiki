@@ -72,7 +72,8 @@ var entity = world.Create().AddBundle(bundle);
 
 - `Add<T>`, `AddMany<THList>`, `AddBundle<TBundle>`;
 - `Remove<T>`, `RemoveMany<TList>`;
-- constructors from `IBundle[]` or `IEnumerable<IBundle>`.
+- parameterless constructor, and constructors from `IBundle[]` or
+  `IEnumerable<IBundle>`.
 
 Constraints:
 

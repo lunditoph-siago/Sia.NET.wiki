@@ -11,8 +11,8 @@ Maintains one aggregation entity per distinct `Sid<TId>.Value`.
 `TId` must implement `IEquatable<TId>` and be non-nullable.
 
 `Aggregation<TId>` exposes `Id`, `First`, `Group`, `Count`, `Aggregator`,
-`EntityAdded`, and `EntityRemoved`. The group is a pooled
-`IReadOnlySet<Entity>` owned by the aggregator.
+`IsReadOnly` (always `false`), `EntityAdded`, and `EntityRemoved`. The group is
+a pooled `IReadOnlySet<Entity>` owned by the aggregator.
 
 ```csharp
 public readonly record struct TeamId(int Value);
@@ -31,11 +31,13 @@ if (teams.TryGet(new TeamId(1), out var groupEntity)) {
 - First member: create aggregation entity and send `EntityAdded`.
 - Additional member: add to the group and send `EntityAdded`.
 - Rekey: remove from `Previous`, then add to `Value`.
-- Removal: send `EntityRemoved`, update `First`, and destroy an empty aggregation.
+- Removal: send `EntityRemoved`, then either destroy the aggregation if it is
+  now empty, or update `First` if the removed entity was the current `First`.
 - Empty groups return their set to the pool.
 
-Re-resolve aggregation entities with `TryGet`; removal can invalidate a retained
-group handle.
+Re-resolve aggregation entities with `TryGet`, or `this[id]`, which throws
+`KeyNotFoundException` instead of returning `false`. Removal can invalidate a
+retained group handle.
 
 Derive from `AggregatorBase<TId>` to customize the aggregation entity and
 implement `CreateAggregationEntity()`. The default `Aggregator<TId>` creates an

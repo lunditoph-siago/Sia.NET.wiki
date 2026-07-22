@@ -12,6 +12,8 @@
 | `Sia/Events/HigherOrder/*` | Higher-order event vocabulary |
 | `Sia/Events/Histories/*` | Infinite and sized histories |
 | `Sia/Events/SingletonEvent.cs` | Shared marker-event base |
+| `Sia/Events/EventTypeIndexer.cs` | Per-event-type integer index |
+| `Sia/Events/Extensions/EventQueueExtensions.cs` | `CreateEventQueue` factory |
 
 Dispatch is synchronous unless an event queue/channel is used.
 
@@ -107,11 +109,13 @@ Use `EventQueue` for concurrent producers.
 
 ## Histories
 
-`EventPair<TTarget,TEvent>` stores one target/value pair.
+`EventPair<TTarget,TEvent>` is a `(TTarget Target, TEvent Event)` record struct.
 
 ```csharp
 public interface IHistory<TTarget,TEvent>
     : IReadOnlyList<EventPair<TTarget,TEvent>>, IDisposable
+    where TTarget : notnull
+    where TEvent : IEvent
 {
     EventPair<TTarget,TEvent>? Last { get; }
     void Record(in TTarget target, in TEvent e);

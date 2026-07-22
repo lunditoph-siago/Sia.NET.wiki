@@ -13,9 +13,9 @@ Generates observable component mutation commands and a stack-only component view
 
 | Option | Default | Output |
 |---|---:|---|
-| `NoCommands` | `false` | Suppress all commands |
+| `NoCommands` | `false` | Suppress all commands and the member's `View` property |
 | `InjectContext` | `false` | Emit context save/restore wrapper |
-| `GenerateSetCommand` | `true` | `SetXxx` and writable view property |
+| `GenerateSetCommand` | `true` | `SetXxx` and the member's view property; `false` omits both, not just the setter |
 | `GenerateAddItemCommand` | `true` | Add/enqueue/push item command |
 | `GenerateSetItemCommand` | `true` | Indexed/keyed replacement command |
 | `GenerateRemoveItemCommand` | `true` | Removal command |

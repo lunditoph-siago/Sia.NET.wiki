@@ -13,6 +13,8 @@
 
 ## `IRunner`
 
+`IRunner : IDisposable`.
+
 ```csharp
 void Run(Action action, RunnerBarrier? barrier = null);
 void Run<TData>(in TData data, InAction<TData> action,
@@ -48,8 +50,9 @@ normally use `IRunner.Run`.
   waiter;
 - group jobs are pooled only when a barrier provides a safe return point.
 
-Preconditions: `degreeOfParallelism > 0`; direct parallel group calls require
-`taskCount > 0`.
+`degreeOfParallelism` and `taskCount` are not validated: a zero `taskCount`
+divides by zero (`DivideByZeroException`) rather than being rejected up front.
+Callers must keep both positive.
 
 `Dispose()` completes the queue but does not drain jobs or join workers. Wait for
 all submitted barriers, stop producers, then dispose.

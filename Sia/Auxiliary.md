@@ -13,6 +13,7 @@
 | `Sia/Auxiliary/BlockingQueue.cs` | Blocking producer/consumer queue |
 | `Sia/Auxiliary/Context.cs` | Thread-static context |
 | `Sia/Auxiliary/BufferUtils.cs` | `MemoryOwner<T>` expansion helper |
+| `Sia/Auxiliary/Outcome.cs` | Internal result-type helper (`internal`) |
 
 Namespace: `Sia`.
 
@@ -57,7 +58,9 @@ Operations:
 | `IGenericStructTypeHandler<TBase>` | Value-type constrained type handler |
 | `IGenericConcreteTypeHandler<TBase>` | Type handler requiring `new()` |
 | `IRefGenericHandler` | `Handle<T>(ref T)` |
+| `IRefGenericHandler<TBase>` | `Handle<T>(ref T) where T : TBase` |
 | `IGenericPredicate` | `Predicate<T>(in T)` |
+| `IGenericPredicate<TBase>` | `Predicate<T>(in T) where T : TBase` |
 
 Use handler structs through constrained generic parameters. Fixed-type callbacks
 should use ordinary delegates.
@@ -124,8 +127,8 @@ Context<World>.With(world, () => Run());
 ```
 
 `With` restores the previous value in `finally`. Values do not flow to worker
-threads or async continuations. `Context.Get<T>()` throws for a null
-reference/nullable value.
+threads or async continuations. `Context.Get<T>()` throws `NotSupportedException`
+when no value is set.
 
 ## `BufferUtils`
 

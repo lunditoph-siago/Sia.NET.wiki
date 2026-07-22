@@ -45,7 +45,7 @@ Properties:
 | `GetOrNullRef<T>()` | Null ref when component is absent |
 | `Add`, `AddMany`, `AddBundle` | Migrate to an extended archetype |
 | `Set` | Replace or add a component |
-| `Remove`, `RemoveMany`, `RemoveBundle` | Migrate to a reduced archetype |
+| `Remove`, `RemoveMany`, `RemoveBundle` | Migrate to a reduced archetype; `RemoveBundle<TBundle>()` needs `IStaticBundle`, `RemoveBundle<TBundle>(in TBundle)` needs `IBundle` |
 | `GetHList`, `AsSpan` | Low-level structural/raw access |
 | `Destroy` | Release and invalidate |
 
@@ -73,15 +73,19 @@ lifecycle callbacks or validate `IsValid`.
 
 ## Descriptors
 
-Each closed HList archetype has one `EntityDescriptor<TEntity>` containing:
+Each closed HList archetype has one static `EntityDescriptor<TEntity>` holder
+containing:
 
-- ordered `ComponentInfo` entries;
-- a frozen `Type -> byte offset` map;
-- offset slots indexed by `InternalComponentIndexer<T>.Index`.
+- ordered `ComponentInfo` entries (`Components`);
+- a frozen `Type -> byte offset` map (`Offsets`);
+- offset slots indexed by `InternalComponentIndexer<T>.Index` (`OffsetSlots`).
 
-`GetOffset<T>()` throws `ComponentNotFoundException` when absent. Duplicate
-component types are rejected. `ComponentOffset<T>` is valid only for its source
-archetype.
+The non-generic `EntityDescriptor` record wraps one `TEntity`'s static state
+(obtained via `EntityDescriptor.Get<TEntity>()`) behind `Type`, `MemorySize`,
+and instance methods `GetOffset<T>()`/`Contains<T>()`. `GetOffset<T>()` throws
+`ComponentNotFoundException` when absent. Duplicate component types are
+rejected at archetype construction. `ComponentOffset<T>` is valid only for its
+source archetype.
 
 `EntityIndexer<TEntity,TComponent>.Offset` caches an offset or `-1` for a closed
 archetype/component pair.
@@ -129,8 +133,9 @@ var matcher = Matchers.Of<Position, Velocity>()
     .And(Matchers.Exclude<Dead>());
 ```
 
-Factories: `Any`, `None`, `Of<T1..T16>`, `Exclude<T1..T16>`, `From`, `And`,
-`Or`, `Not`, `With`, `Without`.
+Factories: `Any`, `None`, `Of<T1..T16>`, `Exclude<T1..T16>`, `From`,
+`FromExclusive`, `And`, `Or`, `Not`, `With`, `Without`, and the
+`ITypeUnion.ToMatcher()`/`ToExclusiveMatcher()` extensions.
 
 Known constraints:
 
@@ -145,7 +150,7 @@ Use explicit `And`/`Or` leaves for these cases.
 ```csharp
 public interface IEntityQuery : IDisposable
 {
-    int Count { get; }
+    int Count { get; } // default implementation sums Hosts[i].Count
     int Version { get; }
     IReadOnlyList<IEntityHost> Hosts { get; }
 }
