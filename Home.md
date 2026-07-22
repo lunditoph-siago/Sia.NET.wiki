@@ -2,7 +2,7 @@
 
 Sia is an Entity Component System (ECS) for .NET. Components hold data, entities group components, and systems process matching entities.
 
-> This wiki describes source commit `2490804`, targeting .NET 10. Keep the runtime and source-generator versions aligned.
+> This wiki describes the current Sia.NET API, targeting .NET 10. Keep the runtime and source-generator versions aligned.
 
 ## Core terms
 
@@ -50,7 +50,38 @@ file static class Program
 
 The world stores the entity in an archetype containing `Position` and `Velocity`. The query selects that archetype and updates both components by reference.
 
-For reusable behavior, put the callback in a `SystemBase` class or add it to a `SystemChain`, create one stage, and call `stage.Tick()` each frame.
+## Systems
+
+| API | Purpose |
+|---|---|
+| `ISystem`, `SystemBase` | Matcher, trigger/filter, lifecycle, execution, and child systems. |
+| `SystemChain` | Immutable system composition and configuration. |
+| `SystemDescriptor` | Set membership and `Before`/`After` dependencies. |
+| `SystemStage` | Planned runtime stage created for one world. |
+| `Scheduler` | Dependency-ordered labeled schedules and lifecycle callbacks. |
+| `FSystem` | Functional component callbacks with optional runner/barrier. |
+
+```csharp
+var chain = SystemChain.Empty
+    .Add<InputSystem>()
+    .Add<MovementSystem>()
+    .Configure<MovementSystem>(descriptor =>
+        descriptor.After<InputSystem>());
+
+using var stage = chain.CreateStage(world);
+stage.Tick();
+```
+
+- A matcher without triggers processes the full query each tick.
+- A trigger union, optionally with a filter union, creates an event-collected
+  reactive system; collected entities are deduplicated and cleared after execution.
+- Planning uses stable dependency ordering. Missing targets create no edge;
+  cycles throw `SystemCycleException`.
+- The core scheduler pipeline is
+  `First -> PreUpdate -> Update -> PostUpdate -> Last`; `Startup` is manual.
+- `WithRunner(ParallelRunner.Default)` is asynchronous unless followed by
+  `WithBarrier()`.
+- Dispose stages before their world.
 
 ## Essential rules
 
@@ -61,4 +92,4 @@ For reusable behavior, put the callback in a `SystemBase` class or add it to a `
 - Pass `world` explicitly to generated views and commands.
 - Dispose stages and worlds deterministically.
 
-Read [[Code Generators]] for observable component properties, [[Prelude]] for optional indexes and hierarchies, and [[Architecture]] for the compact internal model.
+Read [[Code Generators]] for observable component properties, [[Prelude]] for optional indexes and hierarchies, [[Reactive]] for reducer-driven composition, and [[Architecture]] for the compact internal model.
