@@ -92,10 +92,11 @@ The lower-level `Term` API exposes typed equivalents for custom specs.
 | `State<T>` | Read/set/notify a hook state cell |
 | `MountHandle<TSpec>` | Low-level mount props, identity, update, invalidation, and unmount |
 
-`Reconciler.Mount` returns a `MountHandle<TSpec>`. `Flush` drains dirty roots and
-deferred effects; `EnqueueDirty` and `GetSchedules<TLabel>` support custom
-runtime/scheduler integration. `GraphContext` is the term-implementation cursor
-for allocating, advancing, remounting, and destroying graph slots.
+`Reconciler.Mount` returns a `MountHandle<TSpec>`. `Flush` drains newly claimed
+cells, dirty roots, and deferred effects; `EnqueueDirty` and
+`GetSchedules<TLabel>` support custom runtime/scheduler integration.
+`GraphContext` is the term-implementation cursor for allocating, advancing,
+remounting, and destroying graph slots.
 
 ## Output Entities
 
@@ -148,6 +149,13 @@ State mutation during the same spec's expansion throws.
 Queued cleanup still drains after reconciliation failure. Effect callbacks must
 not unmount the root currently being reconciled.
 
+`Flush` settles to a fixpoint: if a deferred effect (or a state change it
+triggers) produces further dirty cells, rebuild work, or effects, `Flush`
+loops and drains those too, within the same call, until a pass produces
+nothing new. `Reconciler.MaxFlushPasses` (default `100`) bounds this to fail
+fast with a catchable `InvalidOperationException` if effects keep
+retriggering each other indefinitely, instead of looping forever.
+
 ## Dynamic Systems
 
 `Reactive.System<TSystem>()` requires an enclosing `Reactive.Schedule(label, ...)`.
@@ -184,5 +192,14 @@ frame start and before each schedule.
 - Reconciliation and flush are single-threaded.
 - Cross-thread messages require a serialized queue.
 - Unmount roots whose lifetime is shorter than the world.
+- Cell expansion and teardown are iterative, not call-stack recursive: a
+  newly discovered cell (Component/Lift/ForEach-item mount, or a
+  shape-changed remount) is only claimed during its parent's expansion and
+  is expanded later by `Flush`'s own loop, and `DestroyCell`/`DestroySlot`
+  walk an explicit worklist. Tree depth is therefore independent of
+  available stack space. `Reconciler.MaxExpansionDepth` (default `10000`)
+  is a plain guard against a runaway/unbounded recursive component, checked
+  against each cell's own tree depth at claim time, not a stack-safety
+  valve.
 
 See [Systems and Scheduling](../Sia/Systems.md).
