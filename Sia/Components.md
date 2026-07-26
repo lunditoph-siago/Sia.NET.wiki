@@ -12,6 +12,7 @@
 | `Sia/Components/Interfaces/IBundle.cs` | Bundle contracts |
 | `Sia/Components/Interfaces/IConstructable.cs` | Static construction contract |
 | `Sia/Components/Interfaces/IGeneratedByTemplate.cs` | Generated-template contract |
+| `Sia/Components/Interfaces/ISliceHandler.cs` | Struct-based slice handler contracts |
 | `Sia/Components/Attributes/RequireSystemAttribute.cs` | System requirement metadata |
 
 ## `ComponentOffset<T>`
@@ -99,6 +100,20 @@ public interface IGeneratedByTemplate<TComponent, in TTemplate>
 
 `[SiaTemplate]` implements these contracts. `HandleCommandTypes` includes
 generated component commands but not the plain `Reset : ICommand` command.
+
+## `ISliceHandler`
+
+```csharp
+public interface ISliceHandler<C1>
+{
+    void Handle(ref C1 c1);
+}
+```
+
+Defined for arity 1–6 (`ISliceHandler<C1>` .. `ISliceHandler<C1,...,C6>`).
+`IEntityQuery.ForSlice<...,THandler>(ref THandler handler)` (arity 1–4) takes
+one of these as a zero-allocation alternative to a delegate; see
+[Iteration](Entities.md#iteration).
 
 ## `RequireSystemAttribute<TSystem>`
 

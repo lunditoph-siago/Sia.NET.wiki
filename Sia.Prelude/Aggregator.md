@@ -46,9 +46,9 @@ entity containing only `Aggregation<TId>`.
 ## Constraints
 
 - Use one `Aggregator<TId>` per world and closed `TId`.
-- Group creation holds a `CollectionsMarshal` dictionary reference across
-  synchronous entity creation. Re-entrant creation callbacks may invalidate it.
-- Avoid re-entrant first-member creation.
+- Group removal holds a `CollectionsMarshal` dictionary reference across a
+  synchronous `World.Send`. Re-entrant removal callbacks may invalidate it.
+- Avoid re-entrant last-member removal.
 - Mutate ids through `world.Execute(... Sid<TId>.SetValue ...)`.
 - Serialize group updates; do not modify `Group`.
 - Addon removal detaches reactor/query/dispatcher listeners.

@@ -4,61 +4,61 @@
 
 | Path | Scope |
 |---|---|
-| `Sia.Prelude/Reactive/Reactive.cs` | Public factories and world extensions |
-| `Sia.Prelude/Reactive/ReactiveComponent.cs` | Component delegates/definition |
-| `Sia.Prelude/Reactive/ReactiveMount.cs`, `Sia.Prelude/Reactive/ReactiveNode.cs` | Mount and erased node APIs |
+| `Sia.Prelude/Reactive/Reactive.cs` | Node factories |
+| `Sia.Prelude/Reactive/ReactiveComponent.cs` | Component delegate/spec |
+| `Sia.Prelude/Reactive/Hooks.cs` | `UseState`/`UseEffect` hook API |
+| `Sia.Prelude/Reactive/ReactiveMount.cs`, `Sia.Prelude/Reactive/ReactiveNode.cs` | Mount, `World.Mount`/`FlushReactive` extensions, and erased node APIs |
 | `Sia.Prelude/Reactive/Runtime/*` | Cells, expansion, reconciliation, graph state |
 | `Sia.Prelude/Reactive/Specs/*` | Spec and state APIs |
 | `Sia.Prelude/Reactive/Terms/*` | Built-in term implementations |
 | `Sia.Prelude/Reactive/Scheduling/ScheduleRegistry.cs` | Scheduler bridge |
 
-Reducer-driven reconciliation of ECS outputs, effects, event bindings, contexts,
+Hooks-driven reconciliation of ECS outputs, effects, event bindings, contexts,
 and scheduled systems.
 
 ## Component
 
 ```csharp
 public readonly record struct CounterProps(int Initial);
-public readonly record struct CounterState(int Value);
-public readonly record struct Increment(int Amount);
+public readonly record struct CounterValue(int Value);
 
-var counter = Reactive.Component<CounterProps, CounterState, Increment>(
-    static (in CounterProps props) => new(props.Initial),
-    static (in CounterState state, in Increment message) =>
-        state with { Value = state.Value + message.Amount },
-    static (in CounterProps props, in CounterState state) =>
-        Reactive.Entity(HList.From(new CounterValue(state.Value))));
+public static ReactiveNode Render(in CounterProps props, ref Hooks hooks)
+{
+    var count = hooks.UseState(props.Initial);
+    return Reactive.Entity(HList.From(new CounterValue(count.Value)));
+}
 
-var mount = world.Mount(counter, new CounterProps(1));
-mount.Dispatch(new Increment(2));
+var mount = world.Mount(Render, new CounterProps(1));
+mount.GetState<int>().Set(2);
 world.FlushReactive();
 ```
 
-`[ReactiveComponent]` can generate a cached `Definition`; see
+`[ReactiveComponent]` can generate a cached `Definition` from a static
+`Render` method; see
 [Generated Reactive Components](../Sia.CodeGenerators/Reactive-Components.md).
 
-Use static callbacks. Captured delegate identity and mutable ambient state are
-not valid component inputs.
+`ReactiveComponent<TProps>` is `delegate ReactiveNode(in TProps props, ref
+Hooks hooks)`. `Hooks.UseState`/`UseEffect` must be called unconditionally, in
+the same order and with the same type, on every render. Use static nested
+callbacks; captured delegate identity and mutable ambient state are not valid
+component inputs.
 
-As a nested node, `Reactive.Component<TProps,TState,TMessage>(component, in
-props)` wraps an existing `ReactiveComponent` definition, while the overload
-`Reactive.Component<TProps,TState,TMessage>(initial, reduce, render, in
-props)` builds the node directly from inline callbacks, caching the
-underlying `ReactiveComponent` by delegate reference equality.
+As a nested node, `Reactive.Component<TProps>(render, in props)` wraps a
+render delegate as a child term.
 
 ## Mount API
 
-`ReactiveMount<TProps,TState,TMessage>` exposes:
+`ReactiveMount<TProps>` exposes:
 
 | Member | Behavior |
 |---|---|
-| `IsMounted`, `Props`, `State` | Current root state |
+| `IsMounted`, `Props` | Current root state |
 | `Update(props)` | Replace props and mark dirty |
-| `Dispatch(message)` | Run reducer; mark dirty when state changes |
 | `Invalidate()` | Force expansion |
 | `Unmount()` | Remove owned outputs, effects, bindings, and systems |
+| `GetState<T>(index)` | Read/set a hook state cell by declaration order |
 
-Initial `Mount` flushes immediately. Later `Dispatch`/`Update` operations are
+Initial `Mount` flushes immediately. Later `Update`/state changes are
 reconciled by `FlushReactive()` or scheduler flush points. Using an unmounted
 handle throws `ObjectDisposedException`.
 
@@ -72,7 +72,7 @@ handle throws `ObjectDisposedException`.
 | `When` / `Either` | Conditional branch |
 | `ForEach` | Keyed child reconciliation |
 | `Provide` / `Use<T>` | Typed context |
-| `On<TEvent,TMessage>` | Target event to reducer message |
+| `On<TEvent,TCapture>` | Target event to a captured void action |
 | `Effect` | Deferred dependency-keyed resource effect |
 | `Schedule` / `System<T>` | Dynamic scheduler entry |
 | `Component` | Nested functional component |
@@ -104,14 +104,15 @@ remounting, and destroying graph slots.
 unchanged HList shape and updates changed values through `Entity.Set`. Removing
 the term or unmounting destroys the entity.
 
-`Reactive.On` must be inside an entity term and reducer scope. It registers a
-target listener after reconciliation and removes it during cleanup.
+`Reactive.On` must be inside an entity term. It registers a target listener
+after reconciliation and removes it during cleanup.
 
 ```csharp
 Reactive.Entity(
     HList.From(new Button(label)),
-    Reactive.On<Click, Increment>(
-        static (in Click _) => new Increment(1)))
+    Reactive.On<Click, State<int>>(
+        count,
+        static (in Click _, in State<int> count) => count.Update(v => v + 1)))
 ```
 
 ## Keyed Children
@@ -182,7 +183,7 @@ frame start and before each schedule.
 - Internal graph hosts do not contribute to `World.Count`; output entities do.
 - Unmount runs child cleanup in reverse order.
 - Removing `Reconciler` unmounts all roots and unregisters scheduler state.
-- Reducer failure leaves the mount usable.
+- Expansion failure leaves the mount usable.
 - After reconciliation failure, explicitly update or invalidate the affected
   mount before retrying its expansion.
 - Props/state require stable equality and immutable semantics.
@@ -190,16 +191,13 @@ frame start and before each schedule.
   ([Auxiliary](../Sia/Auxiliary.md)); pass values through props or
   `Provide`/`Use` instead.
 - Reconciliation and flush are single-threaded.
-- Cross-thread messages require a serialized queue.
+- Cross-thread state changes require a serialized queue.
 - Unmount roots whose lifetime is shorter than the world.
 - Cell expansion and teardown are iterative, not call-stack recursive: a
   newly discovered cell (Component/Lift/ForEach-item mount, or a
   shape-changed remount) is only claimed during its parent's expansion and
   is expanded later by `Flush`'s own loop, and `DestroyCell`/`DestroySlot`
   walk an explicit worklist. Tree depth is therefore independent of
-  available stack space. `Reconciler.MaxExpansionDepth` (default `10000`)
-  is a plain guard against a runaway/unbounded recursive component, checked
-  against each cell's own tree depth at claim time, not a stack-safety
-  valve.
+  available stack space.
 
 See [Systems and Scheduling](../Sia/Systems.md).

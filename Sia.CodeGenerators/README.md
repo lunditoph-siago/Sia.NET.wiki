@@ -24,11 +24,10 @@ dotnet add package Sia.CodeGenerators
 |---|---|
 | `SIA001` | `[SiaSystem]` target does not implement `ISystem` |
 | `SIA100` | Reactive container is not a static partial class |
-| `SIA101` | Missing or invalid `InitialState`, `Reduce`, or `Render` |
-| `SIA102` | Invalid props/state/message record shape |
+| `SIA101` | Missing or invalid `Render(in props, ref Hooks)` |
+| `SIA102` | Invalid props record shape |
 | `SIA103` | Nested reactive callback is not static |
-| `SIA104` | Pure reactive function accesses `Context<T>` |
-| `SIA105` | `Reactive.On` message is incompatible with the reducer |
+| `SIA104` | `Render` accesses `Context<T>` |
 
 ## Constraints
 

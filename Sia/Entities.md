@@ -106,7 +106,12 @@ Host contracts:
 | `IEntityHost` | Lifecycle, structural mutation, raw access, sibling resolution |
 | `IEntityHost<TEntity>` | Typed create/move/ref access |
 | `IReactiveEntityHost` | Entity-created/released events |
-| `ISequentialEntityHost` | Contiguous `Bytes` span |
+
+`IEntityHost.TryGetSequentialBytes(out Span<byte> bytes)` is a default method
+(`false` unless overridden) exposing contiguous storage for the sequential
+iteration fast path; otherwise iteration falls back to `GetByteRef` per slot.
+Implemented by `BufferEntityHost<TEntity,TBuffer>` (`ArrayEntityHost`,
+`UnmanagedArrayEntityHost`) and `WorldEntityHost`.
 
 Release uses swap-remove and updates the moved entity's slot. Structural changes
 move out of the old host before installing the destination host/slot. Entity
@@ -181,14 +186,30 @@ query.ForSlice(static (
 });
 ```
 
+`IEntityQuery.ForSlice` (arity 1–4) also accepts a struct handler (`ref
+THandler handler where THandler : ISliceHandler<C1[,C2,C3,C4]>`) instead of
+a delegate, avoiding delegate allocation on hot paths; see
+[`ISliceHandler`](Components.md#islicehandler):
+
+```csharp
+private struct MovementHandler : ISliceHandler<Position, Velocity>
+{
+    public void Handle(ref Position position, ref Velocity velocity)
+        => position.Value += velocity.Value;
+}
+
+var handler = new MovementHandler();
+query.ForSlice<Position, Velocity, MovementHandler>(ref handler);
+```
+
 Constraints:
 
 - do not create, destroy, add, or remove entities in the host being iterated;
-- Debug version guards do not provide Release safety;
+- the entity-count version guard is Debug-only; when a host has sequential
+  storage (see Hosts), a separate Release-active guard instead catches
+  reallocation mid-iteration and throws `InvalidOperationException`;
 - parallel callbacks require disjoint rows and synchronized shared state;
 - defer world/dispatcher structural mutation to a serialized phase;
-- low-level multi-host `Handle` has boundary/version limitations; regression-test
-  custom partitions across multiple hosts;
 - `GetOrNullRef<T>` still rejects an invalid entity.
 
 See [Worlds](Worlds.md), [Systems](Systems.md), and [Components](Components.md).
