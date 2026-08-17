@@ -12,6 +12,20 @@ World
 └─ system stages
 ```
 
+## Actors
+
+Binding a `WorldActor` to a world makes that actor's thread the only one
+allowed to mutate it; every other thread posts work into its mailbox instead
+of calling `Send`/`Execute` directly. `ActorRuntime` is an optional shared
+worker pool for many actors instead of one dedicated thread per world.
+
+```text
+other thread → actor.Post(...) → mailbox → actor's owner thread → World
+```
+
+Use this when a world is ticked or mutated from more than one thread; a
+single-threaded world does not need an actor at all.
+
 ## Archetypes
 
 An archetype is one exact component-type set. Sia represents it as an `HList` type and stores entities with the same archetype together in a contiguous host buffer.
@@ -48,5 +62,5 @@ Systems combine a matcher with behavior. Optional event triggers make a system r
 | `Auxiliary`, `Buffers`, `Components` | Generic foundations, storage, offsets, callbacks, and bundles. |
 | `Entities` | Entity handles, hosts, matchers, queries, and iteration. |
 | `Events`, `Runners` | Dispatch, buffering, sequential and parallel scheduling. |
-| `Worlds`, `Systems` | Ownership, commands, addons, system chains, and stages. |
+| `Worlds`, `Systems` | Ownership, commands, actors, addons, system chains, and stages. |
 | `Serialization` | MemoryPack-backed world snapshots. |

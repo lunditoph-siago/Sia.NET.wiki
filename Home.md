@@ -83,6 +83,25 @@ stage.Tick();
   `WithBarrier()`.
 - Dispose stages before their world.
 
+## Actors
+
+A world mutated or ticked from more than one thread needs a `WorldActor`:
+bind it once, and every other thread posts work into its mailbox instead of
+calling `Send`/`Execute` directly.
+
+```csharp
+using var actor = new WorldActor(world);
+var ownerThread = Task.Run(() => actor.Run());
+
+actor.PostTickSchedule(scheduler, CoreSchedules.Update);
+
+actor.CompleteAndDispose(TimeSpan.FromSeconds(5));
+ownerThread.Wait();
+```
+
+`ActorRuntime` shares one worker pool across many actors instead of a
+dedicated thread per world. See [[Architecture]] for the mailbox model.
+
 ## Essential rules
 
 - Create the complete initial component set with `HList.From(...)` when possible.
@@ -91,5 +110,7 @@ stage.Tick();
 - Do not add, remove, or destroy entities while iterating their host.
 - Pass `world` explicitly to generated views and commands.
 - Dispose stages and worlds deterministically.
+- Do not mutate a world bound to a `WorldActor` from any thread but its own;
+  post the work instead.
 
 Read [[Code Generators]] for observable component properties, [[Prelude]] for optional indexes and hierarchies, [[Reactive]] for reducer-driven composition, and [[Architecture]] for the compact internal model.
