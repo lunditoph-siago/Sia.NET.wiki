@@ -113,17 +113,20 @@ Constraints:
 
 - `Enqueue` rejects completed queues;
 - `Dequeue` blocks until data or completion;
-- `Complete` is idempotent but wakes one waiter;
-- completion stops `Dequeue` immediately; already queued items are not drained;
+- `Complete` is idempotent and wakes every waiter, not just one;
+- completion stops `Dequeue` once queued items are drained;
 - racing `Enqueue` with `Complete` is unsupported;
-- use only with a coordinated producer shutdown and single consumer.
+- safe with multiple concurrent consumers, e.g. `ActorRuntime`'s worker pool.
 
 ## `Context<T>`
 
-`Context<T>.Current` uses `[ThreadStatic]` storage.
+`Context<T>.Current` uses `[ThreadStatic]` storage. `World` does not use it —
+an entity resolves its world from `entity.Host.World` instead (see
+[Worlds](Worlds.md#entity-world-ownership)). A typical use is per-thread state
+for a custom `ParallelRunner`:
 
 ```csharp
-Context<World>.With(world, () => Run());
+Context<ConnectionSlot>.Current = new ConnectionSlot(id);
 ```
 
 `With` restores the previous value in `finally`. Values do not flow to worker

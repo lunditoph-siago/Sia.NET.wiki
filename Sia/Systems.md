@@ -29,9 +29,12 @@ public interface ISystem
 
     void Initialize(World world);
     void Uninitialize(World world);
-    void Execute(World world, IEntityQuery query);
+    void Execute(WorldContext context, IEntityQuery query);
 }
 ```
+
+`WorldContext` (`World World`, `CancellationToken Cancellation`) replaces the
+bare `World` parameter; see [Worlds](Worlds.md#world-context).
 
 Configuration:
 
@@ -52,7 +55,7 @@ helper.
 public sealed class MovementSystem()
     : SystemBase(Matchers.Of<Position, Velocity>())
 {
-    public override void Execute(World world, IEntityQuery query)
+    public override void Execute(WorldContext context, IEntityQuery query)
         => query.ForSlice(static (
             ref Position position,
             ref Velocity velocity) => {
@@ -140,7 +143,7 @@ public sealed class HealthChangedSystem() : SystemBase(
     trigger: EventUnion.Of<Health.SetValue>(),
     filter: EventUnion.Of<WorldEvents.Remove<Health>>())
 {
-    public override void Execute(World world, IEntityQuery query)
+    public override void Execute(WorldContext context, IEntityQuery query)
     {
         foreach (var entity in query) {
             Console.WriteLine(entity.Get<Health>().Value);
@@ -241,8 +244,9 @@ Startup (manual)
 Cycles throw `ScheduleCycleException`.
 
 `RegisterEntry(label, entry)` runs external entries after the schedule stage.
-`entry` implements `IScheduleEntry` (`OnAttached(scheduler, label)`, `Tick()`,
-`OnDetached(scheduler, label)`, the attach/detach hooks defaulting to no-ops).
+`entry` implements `IScheduleEntry` (`OnAttached(scheduler, label)`,
+`Tick(WorldContext context)`, `OnDetached(scheduler, label)`, the attach/detach
+hooks defaulting to no-ops).
 `RegisterSource(source)` adds frame/schedule lifecycle callbacks via
 `IScheduleSource` (`OnAttached(scheduler)`, `OnBeginTick()`,
 `OnBeforeSchedule(label)`, `OnDetached(scheduler)`). Both return an idempotent
@@ -264,6 +268,15 @@ Constraints:
   registered under a different label.
 
 `Sia.Reactive.Reconciler` registers as a source and adds dynamic entries.
+
+Both `SystemStage.Tick` and `Scheduler.Tick`/`TickSchedule` drain and apply
+`World.Commands` once, after everything in that tick has run — see
+[Worlds](Worlds.md#command-queue). A `WorldActor` bound to the world can post a
+tick instead of the calling thread ticking directly:
+`actor.PostTick(stage)` for a raw `SystemStage`, or
+`actor.PostTickSchedule(scheduler, label?)` for a `Scheduler`
+(omit `label` to call `Tick()` instead of `TickSchedule(label)`). See
+[Worlds](Worlds.md#actors).
 
 ## Exceptions
 

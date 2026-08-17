@@ -33,7 +33,7 @@ default interface method on `IEventUnion<TSelf>` itself, not generated output.
 public sealed class MovementObserver()
     : SystemBase(Matchers.Of<Position>(), new MovementEvents())
 {
-    public override void Execute(World world, IEntityQuery query)
+    public override void Execute(WorldContext context, IEntityQuery query)
     {
         foreach (var entity in query) {
             Console.WriteLine(entity.Get<Position>());

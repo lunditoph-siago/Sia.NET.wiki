@@ -41,8 +41,9 @@ world.Execute(entity, new Sid<Guid>.SetValue(newId));
 `SetValue` copies the old key to `Previous`, assigns `Value`, then dispatches the
 command. Direct `ref` mutation leaves reactor indexes stale.
 
-`entity.SetSid(id)` requires an ambient `World.Current`; prefer explicit
-`world.Execute` outside a known context scope.
+`entity.SetSid(id)` resolves its world from `entity.Host.World`; it throws if
+the entity was never attached to a world. Prefer explicit `world.Execute` when
+you already hold the world reference.
 
 ## Constraints
 
