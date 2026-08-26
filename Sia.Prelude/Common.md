@@ -5,6 +5,7 @@
 | Path | Scope |
 |---|---|
 | `Sia.Prelude/Reactors/Common/ReactorBase.cs` | Reactor lifecycle and subscriptions |
+| `Sia.Prelude/Reactors/Common/QuerySubscription.cs` | Matcher-level host/entity add-remove watch |
 | `Sia.Prelude/Reactors/Common/Components/Sid.cs` | Observable identifier component |
 
 Namespace: `Sia.Reactors`.
@@ -19,17 +20,28 @@ Derived lifecycle overrides must call the base implementation exactly once.
 
 ## `ReactorBase<TTypeUnion>`
 
-The generic base:
-
-- creates a matcher from `TTypeUnion`;
-- obtains the world's reactive query;
-- observes matching host add/remove and entity create/release;
-- replays existing entities;
-- calls `OnEntityAdded` and `OnEntityRemoved`;
-- detaches listeners and disposes its query on uninitialization.
+The generic base creates a matcher from `TTypeUnion`, obtains the world's
+reactive query, and wraps it in a `QuerySubscription` that calls
+`OnEntityAdded`/`OnEntityRemoved`. Disposing the subscription on
+uninitialization detaches every host/entity listener and disposes the query.
 
 `World.Query` caches equal matchers. Do not share this owned query with another
 consumer that disposes it independently.
+
+## `QuerySubscription`
+
+`QuerySubscription(IReactiveEntityQuery query, EntityHandler onAdded,
+EntityHandler onRemoved)` is the reusable matcher-level watch: it subscribes to
+`query.OnEntityHostAdded`, and for every host (existing or newly added) attaches
+`OnEntityCreated`/`OnEntityReleased` and replays already-present entities as
+adds. `Dispose()` detaches everything and disposes the query.
+
+`ReactorBase<TTypeUnion>` and `AggregatorBase<TId>` both build one from their
+own query instead of hand-rolling the host/entity bookkeeping. `Sia.Reactive`'s
+`Hooks.UseQuery<TTypeUnion,TCapture>` ([Reactive](Reactive.md)) builds one too,
+so a declarative hooks component gets the exact same matcher-level add/remove
+semantics as an imperative `ReactorBase<TTypeUnion>` subclass — both are thin
+frontends over one core.
 
 ## `Sid<TId>`
 

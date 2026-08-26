@@ -6,7 +6,8 @@
 |---|---|
 | `Sia.Prelude/Reactive/Reactive.cs` | Node factories |
 | `Sia.Prelude/Reactive/ReactiveComponent.cs` | Component delegate/spec |
-| `Sia.Prelude/Reactive/Hooks.cs` | `UseState`/`UseEffect` hook API |
+| `Sia.Prelude/Reactive/Hooks.cs` | `UseState`/`UseRef`/`UseEffect` hook API |
+| `Sia.Prelude/Reactive/HooksExtensions.cs` | `UseQuery` matcher-level add/remove hook |
 | `Sia.Prelude/Reactive/ReactiveMount.cs`, `Sia.Prelude/Reactive/ReactiveNode.cs` | Mount, `World.Mount`/`FlushReactive` extensions, and erased node APIs |
 | `Sia.Prelude/Reactive/Runtime/*` | Cells, expansion, reconciliation, graph state |
 | `Sia.Prelude/Reactive/Specs/*` | Spec and state APIs |
@@ -107,6 +108,16 @@ the term or unmounting destroys the entity.
 `Reactive.On` must be inside an entity term. It registers a target listener
 after reconciliation and removes it during cleanup.
 
+`TEvent` is any `IEvent`, so `Reactive.On` reaches every event vocabulary in
+the ECS uniformly: `WorldEvents.Add<T>`/`Set<T>`/`Remove<T>` (fired by
+`Entity.Set`/entity creation), `[Sia]`-generated property commands
+(`IPropertyCommand<T> : ICommand : IEvent`, fired by `world.Execute`), and
+custom domain events sent by a `ReactorBase` subclass through `World.Send`
+(e.g. `Hierarchy<TTag>`'s `Node<TTag>.OnIsEnabledChanged`). This is the same
+`IEvent`/`WorldDispatcher` plumbing `ReactorBase.Listen`
+([Common](Common.md)) uses — no separate bridging is needed to consume a
+`ReactorBase`-driven event from a hooks component, or vice versa.
+
 ```csharp
 Reactive.Entity(
     HList.From(new Button(label)),
@@ -156,6 +167,41 @@ loops and drains those too, within the same call, until a pass produces
 nothing new. `Reconciler.MaxFlushPasses` (default `100`) bounds this to fail
 fast with a catchable `InvalidOperationException` if effects keep
 retriggering each other indefinitely, instead of looping forever.
+
+## Reactor Interop
+
+`Hooks.World` exposes the owning `World` directly (`hooks.World`), and
+`Hooks.UseQuery<TTypeUnion,TCapture>(capture, onAdded, onRemoved)`
+(`HooksExtensions.cs`) gives a component the same matcher-level entity
+add/remove watch a `ReactorBase<TTypeUnion>` subclass gets, without writing an
+`IAddon`:
+
+```csharp
+public readonly record struct EnemyTracker(HashSet<Entity> Alive);
+
+public static ReactiveNode Render(in Unit _, ref Hooks hooks)
+{
+    var alive = hooks.UseRef(static () => new HashSet<Entity>());
+    hooks.UseQuery<TypeUnion<Enemy>, EnemyTracker>(
+        new EnemyTracker(alive.Value),
+        static (Entity e, in EnemyTracker t) => t.Alive.Add(e),
+        static (Entity e, in EnemyTracker t) => t.Alive.Remove(e));
+    return Reactive.None;
+}
+```
+
+It is built on `QuerySubscription` ([Common](Common.md)) — the same primitive
+`ReactorBase<TTypeUnion>` and `AggregatorBase<TId>` use — mounted once via
+`UseEffect` and kept alive across renders; `capture`/`onAdded`/`onRemoved` are
+refreshed every render without re-walking the query. Existing entities are
+replayed as adds on first mount; unmounting the component tears the
+subscription down like any other effect resource.
+
+A hooks component can freely call `world.AcquireAddon<TReactor>()` for any
+`ReactorBase` subclass (`Hierarchy<TTag>`, `Aggregator<TId>`, `Mapper<TId>`, or
+a custom one) and read its state directly during render — addons are
+world-scoped singletons, not hook-owned, so no wrapper hook is needed to reach
+them.
 
 ## Dynamic Systems
 
