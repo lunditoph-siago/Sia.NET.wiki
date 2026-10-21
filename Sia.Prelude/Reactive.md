@@ -141,15 +141,18 @@ reorder; missing keys unmount.
 
 ## Context and State
 
-`Reactive.Provide<TContext,TChildren>(value, children)` establishes a typed
-scope around a child node. `Reactive.Use<TContext,TTerm>(render)` renders
-`render` with the nearest `TContext` value resolved through
-`ExpandContext.Use<TCtx>()`, which walks the enclosing scopes, records an
-invalidation dependency, and throws `InvalidOperationException` when no
-provider is found.
+`Reactive.Provide<TContext,TChildren>(value, children)` provides a typed scope.
+`Reactive.Use<TContext,TTerm>(render)`, `ExpandContext.Use<T>()` and
+`hooks.UseContext<T>()` read the nearest provider and track its changes;
+missing providers throw `InvalidOperationException`.
+
+`hooks.UseContextOrDefault<T>(fallback)` returns the fallback (default: `default`)
+when no provider exists; otherwise it reads and tracks the nearest provider.
+Hooks context types must be structs. Context reads consume no state slots and
+are separate from thread-static `Sia.Context<T>`.
 
 Custom specs use `ExpandContext.UseState<TState>()` or `UseState(initial)`.
-Hook-style state calls must retain count, order, and type across expansions.
+State hooks must retain count, order, and type across expansions.
 State mutation during the same spec's expansion throws.
 
 ## Effects
@@ -158,23 +161,19 @@ State mutation during the same spec's expansion throws.
 - `Reactive.Effect(dependencies, setup, cleanup)`: cleanup/setup queued at the
   end of the flush; changed dependencies clean the prior resource first.
 
-Queued cleanup still drains after reconciliation failure. Effect callbacks must
-not unmount the root currently being reconciled.
+Queued cleanup drains after reconciliation failure. A failed synchronous
+`IEffect<TSelf>.Mount` still attempts `Unmount`; cleanup must be idempotent
+and tolerate partial initialization.
 
-`Flush` settles to a fixpoint: if a deferred effect (or a state change it
-triggers) produces further dirty cells, rebuild work, or effects, `Flush`
-loops and drains those too, within the same call, until a pass produces
-nothing new. `Reconciler.MaxFlushPasses` (default `100`) bounds this to fail
-fast with a catchable `InvalidOperationException` if effects keep
-retriggering each other indefinitely, instead of looping forever.
+`Flush` drains dirty cells, rebuilds and effects within the same call, including
+work triggered by effects. If work remains after `Reconciler.MaxFlushPasses`
+passes (default `100`), it throws `InvalidOperationException`.
 
 ## Reactor Interop
 
-`Hooks.World` exposes the owning `World` directly (`hooks.World`), and
-`Hooks.UseQuery<TTypeUnion,TCapture>(capture, onAdded, onRemoved)`
-(`HooksExtensions.cs`) gives a component the same matcher-level entity
-add/remove watch a `ReactorBase<TTypeUnion>` subclass gets, without writing an
-`IAddon`:
+`hooks.World` is the owning world. Use
+`hooks.UseQuery<TTypeUnion,TCapture>(capture, onAdded, onRemoved)` to watch
+matching entities ([subscription behavior](Common.md#querysubscription)):
 
 ```csharp
 public readonly record struct EnemyTracker(HashSet<Entity> Alive);
@@ -190,24 +189,20 @@ public static ReactiveNode Render(in Unit _, ref Hooks hooks)
 }
 ```
 
-It is built on `QuerySubscription` ([Common](Common.md)) — the same primitive
-`ReactorBase<TTypeUnion>` and `AggregatorBase<TId>` use — mounted once via
-`UseEffect` and kept alive across renders; `capture`/`onAdded`/`onRemoved` are
-refreshed every render without re-walking the query. Existing entities are
-replayed as adds on first mount; unmounting the component tears the
-subscription down like any other effect resource.
+The subscription mounts once through `UseEffect`, replays existing entities
+and detaches on unmount.
+Each render refreshes the capture/callbacks without rescanning the query.
 
-A hooks component can freely call `world.AcquireAddon<TReactor>()` for any
-`ReactorBase` subclass (`Hierarchy<TTag>`, `Aggregator<TId>`, `Mapper<TId>`, or
-a custom one) and read its state directly during render — addons are
-world-scoped singletons, not hook-owned, so no wrapper hook is needed to reach
-them.
+Use `world.AcquireAddon<TReactor>()` to access reactors directly.
+Addons are world-scoped singletons, not hook-owned resources.
 
 ## Dynamic Systems
 
 `Reactive.System<TSystem>()` requires an enclosing `Reactive.Schedule(label, ...)`.
 Each schedule subtree registers an `IScheduleEntry`; system stages follow normal
 `Planner` ordering and lifecycle.
+Systems initialize during a flushed rebuild, after planning. Failure disposes
+new stages and leaves the rebuild queued for retry.
 
 ```csharp
 public readonly record struct GameplaySchedule;

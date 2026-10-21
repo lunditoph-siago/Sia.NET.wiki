@@ -20,28 +20,29 @@ Derived lifecycle overrides must call the base implementation exactly once.
 
 ## `ReactorBase<TTypeUnion>`
 
-The generic base creates a matcher from `TTypeUnion`, obtains the world's
-reactive query, and wraps it in a `QuerySubscription` that calls
-`OnEntityAdded`/`OnEntityRemoved`. Disposing the subscription on
-uninitialization detaches every host/entity listener and disposes the query.
+The generic base watches `TTypeUnion` through a `QuerySubscription`, forwarding
+changes to `OnEntityAdded`/`OnEntityRemoved`. Uninitialization detaches listeners
+without disposing the world's cached query.
 
-`World.Query` caches equal matchers. Do not share this owned query with another
-consumer that disposes it independently.
+`World.Query` caches equal matchers. Do not dispose a shared query while another
+consumer still needs it.
 
 ## `QuerySubscription`
 
 `QuerySubscription(IReactiveEntityQuery query, EntityHandler onAdded,
-EntityHandler onRemoved)` is the reusable matcher-level watch: it subscribes to
-`query.OnEntityHostAdded`, and for every host (existing or newly added) attaches
-`OnEntityCreated`/`OnEntityReleased` and replays already-present entities as
-adds. `Dispose()` detaches everything and disposes the query.
+EntityHandler onRemoved)` watches matching hosts and entities:
 
-`ReactorBase<TTypeUnion>` and `AggregatorBase<TId>` both build one from their
-own query instead of hand-rolling the host/entity bookkeeping. `Sia.Reactive`'s
-`Hooks.UseQuery<TTypeUnion,TCapture>` ([Reactive](Reactive.md)) builds one too,
-so a declarative hooks component gets the exact same matcher-level add/remove
-semantics as an imperative `ReactorBase<TTypeUnion>` subclass — both are thin
-frontends over one core.
+- Existing and newly added hosts replay their entities as adds.
+- Creation, release and migration across the matcher boundary notify callbacks;
+  migration between matching hosts does not.
+- Host removal detaches listeners before reporting remaining valid entities as removed.
+- `Dispose()` is idempotent: it detaches listeners without disposing the query
+  or replaying removals. Query disposal remains the caller's responsibility.
+- Failed construction attempts to detach listeners before rethrowing.
+  Host removal attempts all cleanup/callbacks and aggregates failures.
+
+`ReactorBase<TTypeUnion>`, `AggregatorBase<TId>` and
+[`Hooks.UseQuery<TTypeUnion,TCapture>`](Reactive.md) share this watch behavior.
 
 ## `Sid<TId>`
 

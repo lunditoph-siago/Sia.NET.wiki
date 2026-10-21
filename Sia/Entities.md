@@ -161,9 +161,9 @@ public interface IEntityQuery : IDisposable
 }
 ```
 
-`IReactiveEntityQuery` adds host-added/removed callbacks. `World.Query` returns
-the world for `Matchers.Any` and otherwise caches by matcher equality. Disposing
-a cached query removes it from the cache and can invalidate another holder.
+`IReactiveEntityQuery` adds host-added/removed callbacks. `World.Query` caches by
+matcher equality; `Matchers.Any` uses a non-owning wrapper. Disposing a cached
+query removes it from the cache and can invalidate other holders.
 
 Use callback queries for one-shot traversal:
 
